@@ -264,4 +264,4 @@ Use the repository issue tracker for bugs and compatibility reports. Include the
 
 ### Administration workspace (2.3.0)
 
-The dashboard (`admin/index.php`) is independent of the editorial digest (`admin/digest.php`). Use the Digest navigation entry to choose content sources, customize the message, preview, test and explicitly queue it. Help is available on `admin/help.php`; member lookup remains available from the dashboard. The Hello administration pages use the standard Geeklog layout API to request no side blocks and a shared responsive stylesheet.
+The dashboard (`admin/index.php`) is independent of the editorial digest (`admin/digest.php`). Use the Digest navigation entry to choose content sources, customize the message, preview, test and explicitly queue it. Help is available on `admin/help.php`; member lookup remains available from the dashboard. The Hello administration pages use the standard Geeklog layout API to retain left blocks, suppress right blocks and load a shared responsive stylesheet.

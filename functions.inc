@@ -434,13 +434,20 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
     return $display;
 }
 
+/** Keep the theme's normal left blocks, but suppress right blocks. */
+function HELLO_adminBlocks($unused, $side)
+{
+    return $side === 'left' ? COM_showBlocks('left') : '';
+}
+
 /** Render a focused administrative workspace using the core layout API. */
 function HELLO_adminDocument($content)
 {
     global $_CONF;
     $url = htmlspecialchars($_CONF['site_admin_url'] . '/plugins/hello/hello-admin.css', ENT_QUOTES, 'UTF-8');
     return COM_createHTMLDocument($content, array(
-        'what' => 'none',
+        'what' => 'menu',
+        'custom' => array('HELLO_adminBlocks', ''),
         'headercode' => '<link rel="stylesheet" type="text/css" href="' . $url . '" />'
     ));
 }
