@@ -33,6 +33,12 @@
 
 // Language for plugin users
 $LANG_HELLO01 = array(
+    'encoding_warning_title' => 'Configuration de l\'encodage des emails',
+    'encoding_warning_locale' => 'La locale actuelle du serveur peut altérer les accents ou les emojis dans les sujets des emails, ou la locale UTF-8 demandée n\'est pas active. Choisissez une locale UTF-8 installée sur le serveur, par exemple fr_FR.UTF-8.',
+    'encoding_warning_site' => 'Le site n\'utilise pas UTF-8. Vérifiez la langue du site, son jeu de caractères et l\'encodage de la base de données avant toute migration vers UTF-8.',
+    'encoding_warning_mail' => 'Le jeu de caractères effectif des emails n\'est pas UTF-8. Sur un site UTF-8, définissez le paramètre d\'encodage des emails (mail_charset) de Geeklog sur UTF-8.',
+    'encoding_warning_values' => 'Locale configurée : %s ; locale effective (LC_CTYPE) : %s ; encodage du site : %s ; encodage des emails : %s.',
+    'encoding_warning_link' => 'Ouvrir la configuration de Geeklog',
     'plugin_name'             => 'Hello',
     'overview'                => 'Le plugin Hello vous permet de composer, planifier et envoyer des campagnes d\'e-mails HTML ciblées à vos groupes d\'utilisateurs. Il dispose de capacités CRM complètes, y compris la personnalisation de variables, le suivi des ouvertures et des clics, et la conformité RFC 8058 One-Click Unsubscribe. Le plugin gère également les quotas d\'envoi horaires automatiquement pour protéger la réputation de votre serveur.',
 	'email_save'              => 'E-mail Enregistré',
