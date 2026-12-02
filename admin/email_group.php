@@ -59,64 +59,42 @@ if (!SEC_hasRights ('hello.edit')) {
 */
 function display_mailform ($vars=array())
 {
-    global $_CONF, $_SCRIPTS, $_TABLES, $_USER, $LANG31, $LANG24, $LANG_HELLO01;
+    global $_CONF, $_SCRIPTS, $_TABLES, $_USER, $LANG31, $LANG_HELLO01;
 
     $retval = '';
     if (isset($_USER['uid']) && (int) $_USER['uid'] > 1) {
         $retval .= HELLO_testTrackingStatusHtml((int) $_USER['uid'], 'campaign');
     }
 
-    if ($_CONF['advanced_editor'] == 1) {
-        $postmode = 'html';
-        
-        if (function_exists('COM_setupAdvancedEditor')) {
-            COM_setupAdvancedEditor('');
-            $js = "
-jQuery(window).on('load', function() {
-    if (typeof AdvancedEditor !== 'undefined' && typeof AdvancedEditor.newEditor !== 'undefined') {
-        AdvancedEditor.newEditor({
-            TextareaId: [ {plain:'message_html', advanced:'message_html'} ],
-            toolbar: 1
-        });
-    }
-});";
-            $_SCRIPTS->setJavaScript($js, true, true);
-        } else {
-            $_SCRIPTS->setJavaScriptLibrary('jquery');
-            $_SCRIPTS->setJavaScriptFile('ckeditor', $_CONF['site_url'] . '/editors/ckeditor/ckeditor.js');
-            $ckeditor = '
-            jQuery(function() {
-                if (typeof CKEDITOR !== "undefined") {
-                    CKEDITOR.replace( "message_html", {
-                     customConfig: "' .  $_CONF['site_url'] . '/editors/ckeditor/config.js",
-                     toolbar: "toolbar1",
-                     height:500
-                    });
-                }
-            });';
-            $_SCRIPTS->setJavaScript($ckeditor , true);
+    // Follow Geeklog's site-wide setting and the current user's preference.
+    $use_advanced_editor = !empty($_CONF['advanced_editor']) &&
+        !empty($_USER['advanced_editor']);
+    $legacy_editor = false;
+
+    if ($use_advanced_editor) {
+        // Resolve the actual admin directory (including renamed admin paths).
+        $html_path = rtrim(str_replace('\\', '/', realpath($_CONF['path_html'])), '/');
+        $admin_path = str_replace('\\', '/', realpath(__DIR__));
+        if ($html_path !== '' && strpos($admin_path, $html_path . '/') === 0
+            && is_file(__DIR__ . '/hello-editor.js')) {
+            $custom = substr($admin_path, strlen($html_path)) . '/hello-editor.js';
+            if (function_exists('COM_setupAdvancedEditor')) {
+                COM_setupAdvancedEditor($custom, 'hello.edit');
+            } else {
+                // Historical Geeklog versions without the common editor API.
+                $legacy_editor = true;
+                $_SCRIPTS->setJavaScriptFile('ckeditor', '/editors/ckeditor/ckeditor.js', true, 100);
+                $_SCRIPTS->setJavaScriptFile('hello_editor', $custom, true, 110);
+            }
         }
-    } elseif (empty ($postmode)) {
-        $postmode = $_CONF['postmode'];
+        // An incomplete installation still displays the raw HTML textarea.
     }
-	
+
     $mail_templates = new Template ($_CONF['path'] . 'plugins/hello/templates/admin/');
-    if (($_CONF['advanced_editor'] == 1)) {
-        $mail_templates->set_file('form','mailform_advanced.thtml');
-    } else {
-        $mail_templates->set_file('form','mailform.thtml');
-	}
-    $mail_templates->set_var('geeklogStyleBasePath',$_CONF['site_url'] . '/fckeditor');
-	
-    if ($postmode == 'html') {
-        $mail_templates->set_var ('show_texteditor', 'none');
-        $mail_templates->set_var ('show_htmleditor', '');
-    } else {
-        $mail_templates->set_var ('show_texteditor', '');
-        $mail_templates->set_var ('show_htmleditor', 'none');
-    }
-    $mail_templates->set_var('lang_postmode', $LANG24[4]);
-    $mail_templates->set_var('postmode_options', COM_optionList($_TABLES['postmodes'],'code,name',$postmode));
+    // Both modes need the same campaign fields, including the scheduled date.
+    $mail_templates->set_file('form', 'mailform_advanced.thtml');
+    $mail_templates->set_var('hello_legacy_editor', $legacy_editor ? '1' : '0');
+
     $mail_templates->set_var ('site_url', $_CONF['site_url']);
     $mail_templates->set_var ('site_admin_url', $_CONF['site_admin_url']);
     $mail_templates->set_var ('layout_url', $_CONF['layout_url']);
@@ -161,8 +139,8 @@ jQuery(window).on('load', function() {
     $mail_templates->set_var ('xhtml', XHTML);
     $mail_templates->set_var('gltoken_name', CSRF_TOKEN);
     $mail_templates->set_var('gltoken', SEC_createToken());
-    $mail_templates->set_var('subject', isset($vars['subject']) ? $vars['subject'] : '');
-    $mail_templates->set_var('message_html', isset($vars['content']) ? $vars['content'] : '');
+    $mail_templates->set_var('subject', isset($vars['subject']) ? htmlspecialchars($vars['subject'], ENT_QUOTES, 'UTF-8') : '');
+    $mail_templates->set_var('message_html', isset($vars['content']) ? htmlspecialchars($vars['content'], ENT_QUOTES, 'UTF-8') : '');
     
     //Date time selector
     $start_stamp = time ();
@@ -204,7 +182,7 @@ jQuery(window).on('load', function() {
                                COM_getMinuteFormOptions ($start_minute, 15));
 
     $mail_templates->parse ('output', 'form');
-    $retval = $mail_templates->finish ($mail_templates->get_var ('output'));
+    $retval .= $mail_templates->finish ($mail_templates->get_var ('output'));
 
     return $retval;
 }
@@ -230,7 +208,7 @@ function send_messages($vars)
         $retval .= $LANG31[26];
         $retval .= COM_endBlock (COM_getBlockTemplate ('_msg_block', 'footer'));
         
-        $retval .= $display .= display_mailform ($vars);
+        $retval .= display_mailform ($vars);
 
         return $retval;
     }
