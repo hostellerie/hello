@@ -1,0 +1,305 @@
+<?php
+
+/**
+* @package hello
+*/
+/* Reminder: always indent with 4 spaces (no tabs). */
+// +---------------------------------------------------------------------------+
+// | hello Plugin 2.3.0                                                        |
+// +---------------------------------------------------------------------------+
+// | index.php                                                                 |
+// |                                                                           |
+// | Geeklog hello administration page                                         |
+// +---------------------------------------------------------------------------+
+// | Copyright (C) 2016-2026 by the following authors:                         |
+// |                                                                           |
+// | Authors: ::Ben - ben AT geeklog DOT fr                                    |
+// +---------------------------------------------------------------------------+
+// |                                                                           |
+// | This program is free software; you can redistribute it and/or             |
+// | modify it under the terms of the GNU General Public License               |
+// | as published by the Free Software Foundation; either version 2            |
+// | of the License, or (at your option) any later version.                    |
+// |                                                                           |
+// | This program is distributed in the hope that it will be useful,           |
+// | but WITHOUT ANY WARRANTY; without even the implied warranty of            |
+// | MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             |
+// | GNU General Public License for more details.                              |
+// |                                                                           |
+// | You should have received a copy of the GNU General Public License         |
+// | along with this program; if not, write to the Free Software Foundation,   |
+// | Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.           |
+// |                                                                           |
+// +---------------------------------------------------------------------------+
+//
+
+require_once '../../../lib-common.php';
+require_once '../../auth.inc.php';
+
+
+$display = '';
+
+if (!SEC_hasRights ('hello.edit')) {
+    $display .= COM_startBlock ($MESSAGE[30], '',
+                                COM_getBlockTemplate ('_msg_block', 'header'));
+    $display .= $MESSAGE[36];
+    $display .= COM_endBlock (COM_getBlockTemplate ('_msg_block', 'footer'));
+    $display = COM_createHTMLDocument($display);
+    
+    COM_accessLog ("User {$_USER['username']} tried to illegally access the hello administration screen.");
+    
+    COM_output($display);
+    exit;
+}
+
+if (!SEC_hasRights('user.mail')) {
+    COM_output(COM_createHTMLDocument(COM_showMessageText($MESSAGE[36], $MESSAGE[30])));
+    exit;
+}
+
+function HELLO_send_digest()
+{
+    global $_CONF, $_TABLES, $LANG_HELLO01, $PHP_SELF, $_USER;
+
+    $digest_item_limit = HELLO_getDigestItemLimit();
+
+    $display = '';
+
+    if ($_CONF['emailstories'] != 1) {
+        $display .= '<p>' . $LANG_HELLO01['not_enabled1'] . '</p>' . LB;
+        $display .= '<blockquote><code>$_CONF[\'emailstories\'] = 1;</code></blockquote>' . LB;
+        $display .= '<p>' . $LANG_HELLO01['not_enabled2'] . '</p>' . LB;
+        return $display;
+    }
+
+
+    $last_sent = HELLO_getDigestBoundary();
+
+    $since = isset($_POST['digest_since']) ? trim($_POST['digest_since']) : $last_sent;
+    $subject = isset($_POST['digest_subject'])
+        ? trim($_POST['digest_subject'])
+        : '[' . $_CONF['site_name'] . '] ' . $LANG_HELLO01['digest_default_subject'];
+    $intro = isset($_POST['digest_intro_text']) ? trim($_POST['digest_intro_text']) : '';
+
+    $available_sources = HELLO_getAvailableDigestSources();
+    $sources = array('stories');
+    if (isset($_POST['digest_source']) && is_array($_POST['digest_source'])) {
+        $sources = array();
+        foreach ($_POST['digest_source'] as $source_id) {
+            $source_id = strtolower(trim((string) $source_id));
+            if (isset($available_sources[$source_id])) {
+                $sources[] = $source_id;
+            }
+        }
+        $sources = array_values(array_unique($sources));
+    }
+
+    $selected = array();
+    if (isset($_POST['digest_item']) && is_array($_POST['digest_item'])) {
+        foreach ($_POST['digest_item'] as $item_key) {
+            $item_key = trim((string) $item_key);
+            if (strpos($item_key, ':') !== false) {
+                $selected[] = $item_key;
+            }
+        }
+        $selected = array_values(array_unique($selected));
+    }
+
+    if (isset($_POST['digest_story']) && is_array($_POST['digest_story'])) {
+        foreach ($_POST['digest_story'] as $sid) {
+            $sid = trim((string) $sid);
+            if ($sid !== '') {
+                $selected[] = $sid;
+            }
+        }
+        foreach (array_values(array_unique($selected)) as $legacy_sid) {
+            if (strpos($legacy_sid, ':') === false) {
+                $selected[] = 'stories:' . $legacy_sid;
+            }
+        }
+        $selected = array_values(array_unique($selected));
+    }
+
+    $dt = DateTime::createFromFormat('Y-m-d H:i:s', $since);
+    if (!$dt || $dt->format('Y-m-d H:i:s') !== $since) {
+        $display .= COM_showMessageText($LANG_HELLO01['digest_invalid_since'], 'error');
+        $since = $last_sent;
+    }
+
+    $options = array(
+        'since' => $since,
+        'subject' => $subject,
+        'intro' => $intro,
+        'sources' => $sources,
+        'selected_items' => $selected,
+    );
+
+    $is_action = isset($_POST['sendit']) || isset($_POST['testit']) || isset($_POST['previewit']);
+    $valid_action = $is_action && SEC_checkToken();
+    if ((isset($_POST['sendit']) || isset($_POST['testit'])) && $valid_action) {
+        if (empty($selected)) {
+            $display .= COM_showMessageText($LANG_HELLO01['digest_select_one'], 'warning');
+        } elseif (count($selected) > $digest_item_limit) {
+            $display .= COM_showMessageText(
+                sprintf($LANG_HELLO01['digest_limit_exceeded'], $digest_item_limit),
+                'warning'
+            );
+        } elseif (isset($_POST['testit'])) {
+            $display .= '<p style="color:green; font-weight:bold;">' . $LANG_HELLO01['test_sent'] . '</p>' . LB;
+            $display .= HELLO_emailUserTopics(true, true, $options);
+        } else {
+            $display .= HELLO_emailUserTopics(true, false, $options);
+            return $display;
+        }
+    }
+
+    $failed_sources = array();
+    $stories = HELLO_getDigestCandidates($sources, $since, (int) $_USER['uid'], $failed_sources);
+    foreach ($failed_sources as $failed_source) {
+        $display .= COM_showMessageText(sprintf($LANG_HELLO01['digest_source_failed'], htmlspecialchars($failed_source, ENT_QUOTES, 'UTF-8')), 'warning');
+    }
+
+    $display .= '<p>' . $LANG_HELLO01['digest_intro'] . '</p>';
+    $display .= '<p><strong>' . $LANG_HELLO01['digest_last_sent'] . '</strong> '
+        . ($last_sent !== '' ? htmlspecialchars($last_sent, ENT_QUOTES, 'UTF-8') : $LANG_HELLO01['never'])
+        . '</p>';
+
+    $digest_action = $_CONF['site_admin_url'] . '/plugins/hello/digest.php';
+    $display .= '<form action="' . htmlspecialchars($digest_action, ENT_QUOTES, 'UTF-8') . '" method="post">';
+    $display .= '<h3>1. ' . $LANG_HELLO01['digest_sources_label'] . '</h3><div class="hello-fields">';
+
+    $display .= '<label for="digest_since"><strong>' . $LANG_HELLO01['digest_since_label'] . '</strong></label>';
+    $display .= '<input id="digest_since" type="text" name="digest_since" value="'
+        . htmlspecialchars($since, ENT_QUOTES, 'UTF-8') . '" placeholder="YYYY-MM-DD HH:MM:SS" />';
+
+    $display .= '</div>';
+
+    $available_sources = HELLO_getAvailableDigestSources();
+    $display .= '<div class="hello-sources">';
+    foreach ($available_sources as $source_id => $source_label) {
+        $label = $source_label;
+        if ($source_id === 'stories') {
+            $label = $LANG_HELLO01['digest_source_stories'];
+        } elseif ($source_id === 'staticpages') {
+            $label = $LANG_HELLO01['digest_source_staticpages'];
+        }
+        $display .= '<label><input type="checkbox" name="digest_source[]" value="'
+            . htmlspecialchars($source_id, ENT_QUOTES, 'UTF-8') . '"'
+            . (in_array($source_id, $sources, true) ? ' checked' : '') . ' /> '
+            . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</label>';
+    }
+
+    $display .= '</div><p>';
+    $display .= '<input type="submit" name="refreshdigest" value="'
+        . $LANG_HELLO01['digest_refresh_button'] . '" />';
+    $display .= '</p>';
+
+    $display .= '<h3>2. ' . $LANG_HELLO01['digest_articles_label'] . '</h3>';
+    $display .= '<p style="margin:0 0 6px 0; color:#666;">' . $LANG_HELLO01['digest_candidate_filter'] . '</p>';
+    $display .= '<p style="margin:0 0 10px 0; color:#666;">'
+        . sprintf($LANG_HELLO01['digest_limit_hint'], $digest_item_limit)
+        . ' <strong><span id="digest-selected-count">0</span> / '
+        . (int) $digest_item_limit . '</strong></p>';
+    if (empty($stories)) {
+        $display .= '<p>' . $LANG_HELLO01['no_stories'] . '</p>';
+        $display .= '<p style="color:#666;">' . $LANG_HELLO01['digest_refresh_hint'] . '</p>';
+    } else {
+        $display .= '<div class="hello-candidates">';
+        $auto_selected = 0;
+        foreach ($stories as $story) {
+            $item_key = (string) $story['source'] . ':' . (string) $story['id'];
+            $checked = '';
+            if (empty($_POST)) {
+                if ($auto_selected < $digest_item_limit) {
+                    $checked = ' checked';
+                    $auto_selected++;
+                }
+            } elseif (in_array($item_key, $selected, true)) {
+                $checked = ' checked';
+            }
+            $display .= '<label class="hello-candidate">';
+            $display .= '<input class="hello-digest-item" type="checkbox" name="digest_item[]" value="'
+                . htmlspecialchars($item_key, ENT_QUOTES, 'UTF-8') . '"' . $checked . ' /> ';
+            $display .= '<strong>' . htmlspecialchars($story['title'], ENT_QUOTES, 'UTF-8') . '</strong>';
+            $display .= ' <small>(' . htmlspecialchars($story['source_label'], ENT_QUOTES, 'UTF-8')
+                . ' — ' . htmlspecialchars($story['date'], ENT_QUOTES, 'UTF-8') . ')</small>';
+            $display .= '</label>';
+        }
+        $display .= '</div>';
+
+    }
+
+    $display .= '<h3>3. ' . $LANG_HELLO01['digest_message_step'] . '</h3><div class="hello-fields">';
+    $display .= '<label for="digest_subject"><strong>' . $LANG_HELLO01['digest_subject_label'] . '</strong></label>';
+    $display .= '<input id="digest_subject" type="text" name="digest_subject" value="'
+        . htmlspecialchars($subject, ENT_QUOTES, 'UTF-8') . '" maxlength="100" />';
+
+    $display .= '<label for="digest_intro_text"><strong>' . $LANG_HELLO01['digest_intro_label'] . '</strong></label>';
+    $display .= '<textarea id="digest_intro_text" name="digest_intro_text" rows="5">'
+        . htmlspecialchars($intro, ENT_QUOTES, 'UTF-8') . '</textarea>';
+
+    $display .= '</div>';
+    $display .= '<h3>4. ' . $LANG_HELLO01['digest_send_step'] . '</h3>';
+    if (!empty($stories)) {
+        $display .= '<div class="hello-actions">';
+        $display .= '<input type="submit" name="previewit" value="' . $LANG_HELLO01['digest_preview_button'] . '" /> ';
+        $display .= '<input type="submit" name="testit" value="' . $LANG_HELLO01['btn_test'] . '" /> ';
+        $display .= '<input type="submit" name="sendit" value="' . $LANG_HELLO01['digest_queue_button'] . '" />';
+        $display .= '</div>';
+    }
+
+    if (isset($_USER['uid']) && (int) $_USER['uid'] > 1) {
+        $display .= '<details class="hello-details"><summary>' . $LANG_HELLO01['tracking_test_title'] . '</summary>'
+            . HELLO_testTrackingStatusHtml((int) $_USER['uid'], 'digest') . '</details>';
+    }
+
+    $display .= '<input type="hidden" name="' . CSRF_TOKEN . '" value="' . SEC_createToken() . '" />';
+    $display .= '</form>';
+
+    $display .= '<script>(function(){'
+        . 'var limit=' . (int) $digest_item_limit . ';'
+        . 'var boxes=document.querySelectorAll(".hello-digest-item");'
+        . 'var counter=document.getElementById("digest-selected-count");'
+        . 'function update(){'
+        . 'var count=0; for(var i=0;i<boxes.length;i++){if(boxes[i].checked){count++;}}'
+        . 'if(counter){counter.textContent=count;}'
+        . 'for(var j=0;j<boxes.length;j++){boxes[j].disabled=!boxes[j].checked&&count>=limit;}'
+        . '}'
+        . 'for(var k=0;k<boxes.length;k++){boxes[k].addEventListener("change",update);}'
+        . 'update();'
+        . '})();</script>';
+
+    if (isset($_POST['previewit']) && $valid_action && !empty($selected)
+        && count($selected) <= $digest_item_limit) {
+        $display .= '<div style="max-width:900px; margin-top:20px; padding:18px; border:1px solid #bbb; background:#fafafa;">';
+        $display .= '<h4>' . $LANG_HELLO01['digest_preview_title'] . '</h4>';
+        $display .= '<p><strong>' . htmlspecialchars($subject, ENT_QUOTES, 'UTF-8') . '</strong></p>';
+        if ($intro !== '') {
+            $display .= '<p>' . nl2br(htmlspecialchars($intro, ENT_QUOTES, 'UTF-8')) . '</p>';
+        }
+        $display .= '<ul>';
+        foreach ($stories as $story) {
+            if (in_array((string) $story['source'] . ':' . (string) $story['id'], $selected, true)) {
+                $display .= '<li style="margin-bottom:12px;">';
+                if (!empty($story['image'])) {
+                    $display .= '<img src="' . htmlspecialchars($story['image'], ENT_QUOTES, 'UTF-8')
+                        . '" alt="" style="max-width:140px; height:auto; display:block; margin:0 0 6px 0;" />';
+                }
+                $display .= '<strong>' . htmlspecialchars($story['title'], ENT_QUOTES, 'UTF-8') . '</strong>';
+                if (!empty($story['source_label'])) {
+                    $display .= ' <small>(' . htmlspecialchars($story['source_label'], ENT_QUOTES, 'UTF-8') . ')</small>';
+                }
+                $display .= '</li>';
+            }
+        }
+        $display .= '</ul></div>';
+    }
+
+    return $display;
+}
+
+$display .= hello_admin_menu($LANG_HELLO01['digest_page_title'], '');
+$display .= '<div class="hello-workspace">' . HELLO_send_digest() . '</div>';
+$display .= COM_endBlock(COM_getBlockTemplate('_admin_block', 'footer'));
+COM_output(HELLO_adminDocument($display));
+?>

@@ -404,9 +404,18 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
         array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/bounces.php',
               'text' => $LANG_HELLO01['bounces']),
         array('url'  => $_CONF['site_admin_url'] . '/configuration.php?conf_group=hello',
-              'text' => $LANG_HELLO01['configuration'])
+              'text' => $LANG_HELLO01['configuration']),
+        array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/help.php',
+              'text' => $LANG_HELLO01['help_label'])
     );
     
+    if (SEC_hasRights('user.mail')) {
+        array_splice($menu_arr, 1, 0, array(array(
+            'url' => $_CONF['site_admin_url'] . '/plugins/hello/digest.php',
+            'text' => $LANG_HELLO01['digest_menu']
+        )));
+    }
+
     // Add CSRF token for config form submission ? No, ADMIN_createMenu generates anchor links.
     // Wait, the configuration link in Geeklog admin might need to be a POST if it's the config page.
     // Actually, GET /configuration.php?conf_group=hello works fine in Geeklog!
@@ -416,10 +425,24 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
     }
     
     $display .= ADMIN_createMenu($menu_arr, $instructions, $icon);
-    $display .= HELLO_mailEncodingWarning();
+    $warning = HELLO_mailEncodingWarning();
+    if ($warning !== '') {
+        $display .= '<details class="hello-details"><summary>' . $LANG_HELLO01['encoding_warning_title'] . ' &#9888;</summary>' . $warning . '</details>';
+    }
 
     // return results
     return $display;
+}
+
+/** Render a focused administrative workspace using the core layout API. */
+function HELLO_adminDocument($content)
+{
+    global $_CONF;
+    $url = htmlspecialchars($_CONF['site_admin_url'] . '/plugins/hello/hello-admin.css', ENT_QUOTES, 'UTF-8');
+    return COM_createHTMLDocument($content, array(
+        'what' => 'none',
+        'headercode' => '<link rel="stylesheet" type="text/css" href="' . $url . '" />'
+    ));
 }
 
 /**

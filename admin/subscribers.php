@@ -171,6 +171,6 @@ $display .= hello_admin_menu($LANG_HELLO01['crm_dashboard'], $LANG_HELLO01['inst
 $display .= ADMIN_list('users', 'HELLO_getListField_subscribers', $header_arr, $text_arr, $query_arr, $defsort_arr);
 $display .= COM_endBlock(COM_getBlockTemplate('_admin_block', 'footer'));
 
-$display = COM_createHTMLDocument($display);
+$display = HELLO_adminDocument($display);
 COM_output($display);
 ?>

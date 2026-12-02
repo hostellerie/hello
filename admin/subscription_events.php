@@ -109,6 +109,6 @@ while ($row = DB_fetchArray($result)) {
 
 $display .= '</tbody></table></div>';
 $display .= COM_endBlock(COM_getBlockTemplate('_admin_block', 'footer'));
-COM_output(COM_createHTMLDocument($display));
+COM_output(HELLO_adminDocument($display));
 
 ?>

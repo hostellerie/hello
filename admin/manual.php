@@ -126,7 +126,7 @@ $display .= hello_admin_menu($LANG_HELLO01['manual'], $LANG_HELLO01['inst_manual
 $display .= $body;
 
 $display .= COM_endBlock(COM_getBlockTemplate('_admin_block', 'footer'));
-$display = COM_createHTMLDocument($display);
+$display = HELLO_adminDocument($display);
 COM_output($display);
 
 ?>

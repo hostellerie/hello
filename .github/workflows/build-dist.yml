@@ -25,6 +25,12 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      - name: Check PHP syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f \( -name '*.php' -o -name '*.inc' \) -not -path './.git/*' -print0 | xargs -0 -r -n1 php -l
+
       - name: Read plugin versions
         shell: bash
         run: |

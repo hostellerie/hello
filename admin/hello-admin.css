@@ -1,0 +1,20 @@
+/* Scoped to Hello administration; let the active Geeklog theme supply colors. */
+.hello-workspace { max-width: 960px; margin: 1rem auto; min-width: 0; overflow-wrap: anywhere; }
+.hello-workspace h3 { margin: 1.25rem 0 .65rem; }
+.hello-metrics { display: flex; flex-wrap: wrap; gap: .65rem; }
+.hello-metric { flex: 1 1 125px; min-width: 0; border: 1px solid #aaa6; border-radius: 5px; padding: .8rem; text-align: center; }
+.hello-metric strong { display: block; font-size: 1.65em; line-height: 1.4; }
+.hello-metric span { display: block; font-size: .9em; }
+.hello-panel, .hello-details { border: 1px solid #aaa6; border-radius: 5px; padding: .65rem .8rem; margin: .75rem 0; }
+.hello-panel h3 { margin-top: 0; }
+.hello-details summary { cursor: pointer; font-weight: bold; }
+.hello-actions, .hello-sources { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.hello-action { display: inline-block; padding: .5rem .8rem; border: 1px solid #aaa8; border-radius: 4px; text-decoration: none; }
+.hello-fields { display: flex; flex-direction: column; gap: .35rem; max-width: 100%; }
+.hello-fields label { margin-top: .5rem; }
+.hello-fields input, .hello-fields textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+.hello-sources label { display: inline-flex; align-items: center; gap: .25rem; }
+.hello-candidates { border: 1px solid #aaa6; border-radius: 4px; padding: .35rem .7rem; }
+.hello-candidate { display: block; padding: .6rem 0; border-bottom: 1px solid #aaa4; }
+.hello-candidate:last-child { border-bottom: 0; }
+.hello-actions input { white-space: normal; max-width: 100%; }

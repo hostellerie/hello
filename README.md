@@ -261,3 +261,7 @@ Hello is distributed under the GNU General Public License as stated in the sourc
 https://github.com/hostellerie/hello
 
 Use the repository issue tracker for bugs and compatibility reports. Include the Geeklog version, PHP version, mail backend and relevant error-log excerpt when reporting delivery problems.
+
+### Administration workspace (2.3.0)
+
+The dashboard (`admin/index.php`) is independent of the editorial digest (`admin/digest.php`). Use the Digest navigation entry to choose content sources, customize the message, preview, test and explicitly queue it. Help is available on `admin/help.php`; member lookup remains available from the dashboard. The Hello administration pages use the standard Geeklog layout API to request no side blocks and a shared responsive stylesheet.
