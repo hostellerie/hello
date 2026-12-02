@@ -138,7 +138,8 @@ function display_mailform ($vars=array())
     $mail_templates->set_var ('end_block', '');
     $mail_templates->set_var ('xhtml', XHTML);
     $mail_templates->set_var('gltoken_name', CSRF_TOKEN);
-    $mail_templates->set_var('gltoken', SEC_createToken());
+    // The token is single-use and must never be stored in a template cache.
+    $mail_templates->set_var('gltoken', SEC_createToken(), false, true);
     $mail_templates->set_var('subject', isset($vars['subject']) ? htmlspecialchars($vars['subject'], ENT_QUOTES, 'UTF-8') : '');
     $mail_templates->set_var('message_html', isset($vars['content']) ? htmlspecialchars($vars['content'], ENT_QUOTES, 'UTF-8') : '');
     
@@ -380,12 +381,21 @@ function send_messages($vars)
 // MAIN
 
 
+// Validate the one-time token before rendering any templates. Geeklog caches
+// SEC_createToken() within a request, and some themes/plugins may create one
+// while building the admin menu. Render the next form only after validation.
+$is_mail_post = isset($_POST['mail']) && $_POST['mail'] === 'mail';
+if ($is_mail_post && !SEC_checkToken()) {
+    // Older core versions may return false instead of terminating the request.
+    exit;
+}
+
 $display .= hello_admin_menu($LANG_HELLO01['send_email_group'], $LANG_HELLO01['inst_group']);
 
-if (isset($_POST['mail']) && ($_POST['mail'] == 'mail') && SEC_checkToken()) {
-    $display .= send_messages ($_POST);
+if ($is_mail_post) {
+    $display .= send_messages($_POST);
 } else {
-    $display .= display_mailform ();
+    $display .= display_mailform();
 }
 
 $display .= COM_endBlock(COM_getBlockTemplate('_admin_block', 'footer'));
