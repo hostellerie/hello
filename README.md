@@ -42,6 +42,21 @@ Hello 2.2.1 is designed for:
 
 The plugin keeps a legacy `COM_mail()` path for older Geeklog versions. When the modern `Geeklog\Mail` class is available, Hello can pass both HTML and plain-text bodies.
 
+### Hello 2.3.0 development branch — Geeklog 2.2.3
+
+The campaign composer uses Geeklog's common Advanced Editor API with the configured
+CKEditor or TinyMCE adapter and respects both the site setting and the user's editor
+preference. If an editor is disabled or unavailable, the same campaign form remains
+usable as a raw HTML textarea, including its scheduling fields.
+
+The integration script is `admin/hello-editor.js`; include it when deploying the
+plugin administration files. The campaign subject and HTML body are escaped when
+restoring the form after a test or validation error.
+
+JavaScript integration checks with simulated editor adapters pass. Browser testing
+on Geeklog 2.2.3, historical-version regression testing, and the complete installation
+and upgrade checks are still required before declaring release compatibility.
+
 ## Deliverability improvements in 2.2.1
 
 ### Short click-tracking links
