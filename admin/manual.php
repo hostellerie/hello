@@ -108,18 +108,22 @@ function HELLO_queue_maintenance()
 // MAIN
 $action = isset($_POST['action']) ? $_POST['action'] : '';
 
-$display .= hello_admin_menu($LANG_HELLO01['manual'], $LANG_HELLO01['inst_manual']);
-
+// Process the requested batch before building the navigation so its count
+// reflects the remaining queue, not the count before the send.
+$body = '';
 if ($action === 'go') {
     if (SEC_checkToken()) {
-        $display .= HELLO_send_hello(true);
+        $body .= HELLO_send_hello(true);
     } else {
-        $display .= COM_showMessageText($MESSAGE[37], $MESSAGE[30]);
+        $body .= COM_showMessageText($MESSAGE[37], $MESSAGE[30]);
     }
 } else {
-    $display .= HELLO_count_hello ();
-    $display .= HELLO_queue_maintenance();
+    $body .= HELLO_count_hello();
+    $body .= HELLO_queue_maintenance();
 }
+
+$display .= hello_admin_menu($LANG_HELLO01['manual'], $LANG_HELLO01['inst_manual']);
+$display .= $body;
 
 $display .= COM_endBlock(COM_getBlockTemplate('_admin_block', 'footer'));
 $display = COM_createHTMLDocument($display);
