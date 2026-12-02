@@ -381,6 +381,13 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
 
     $display = COM_startBlock($title, '', COM_getBlockTemplate('_admin_block', 'header'));
 
+    // Count all queued recipients, including scheduled and paused campaigns.
+    $queue_count = (int) DB_getItem($_TABLES['hello_queue'], 'COUNT(*)');
+    $queue_label = $LANG_HELLO01['manual'];
+    if ($queue_count > 0) {
+        $queue_label .= ' (' . $queue_count . ')';
+    }
+
     $menu_arr = array(
         array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/index.php',
               'text' => $LANG_HELLO01['homepage_label']),
@@ -393,7 +400,7 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
         array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/subscription_events.php',
               'text' => $LANG_HELLO01['subscription_events']),
         array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/manual.php',
-              'text' => $LANG_HELLO01['manual']),
+              'text' => $queue_label),
         array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/bounces.php',
               'text' => $LANG_HELLO01['bounces']),
         array('url'  => $_CONF['site_admin_url'] . '/configuration.php?conf_group=hello',
