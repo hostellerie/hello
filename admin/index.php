@@ -196,7 +196,11 @@ function HELLO_send_digest()
         }
     }
 
-    $stories = HELLO_getDigestCandidates($sources, $since, (int) $_USER['uid']);
+    $failed_sources = array();
+    $stories = HELLO_getDigestCandidates($sources, $since, (int) $_USER['uid'], $failed_sources);
+    foreach ($failed_sources as $failed_source) {
+        $display .= COM_showMessageText(sprintf($LANG_HELLO01['digest_source_failed'], htmlspecialchars($failed_source, ENT_QUOTES, 'UTF-8')), 'warning');
+    }
 
     $display .= '<p>' . $LANG_HELLO01['digest_intro'] . '</p>';
     $display .= '<p><strong>' . $LANG_HELLO01['digest_last_sent'] . '</strong> '

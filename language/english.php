@@ -187,6 +187,7 @@ $LANG_HELLO01 = array(
     'read_content'             => 'View content',
     'num_items_digest'         => 'Selected content items: %d',
     'digest_refresh_button'    => 'Refresh candidates',
+    'digest_source_failed' => 'Unable to load source %s. Other sources remain available. Check the Geeklog error log.',
     'digest_refresh_hint'      => 'Change Content since and/or the selected sources, then refresh the candidate list.',
     'digest_candidate_filter'  => 'The picker shows up to 5 of the most recent candidates per content subtype to keep the digest balanced.',
     'digest_limit_hint'        => 'Recommended maximum selected content:',

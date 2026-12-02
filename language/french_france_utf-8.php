@@ -187,6 +187,7 @@ $LANG_HELLO01 = array(
     'read_content'             => 'Voir le contenu',
     'num_items_digest'         => 'Nombre de contenus sélectionnés : %d',
     'digest_refresh_button'    => 'Actualiser le contenu',
+    'digest_source_failed' => 'Impossible de charger la source %s. Les autres sources restent disponibles. Consultez le journal des erreurs de Geeklog.',
     'digest_refresh_hint'      => 'Modifiez Contenu depuis et/ou les sources sélectionnées, puis actualisez la liste des contenus.',
     'digest_candidate_filter'  => 'La sélection affiche jusqu’à 5 candidats récents par sous-type de contenu afin de conserver un digest équilibré.',
     'digest_limit_hint'        => 'Nombre maximal recommandé de contenus sélectionnés :',

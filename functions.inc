@@ -1176,7 +1176,7 @@ function HELLO_getAvailableDigestSources()
  * Collection filtering is performed locally when the provider does not yet
  * implement options such as since/limit/order.
  */
-function HELLO_getPluginDigestCandidates($plugin, $since, $uid = 0)
+function HELLO_getPluginDigestCandidates($plugin, $since, $uid = 0, $limit = 200)
 {
     global $_PLUGINS, $LANG_HELLO01;
 
@@ -1201,7 +1201,7 @@ function HELLO_getPluginDigestCandidates($plugin, $since, $uid = 0)
     // since / limit / order are advisory optimizations for providers. Older
     // content.collection implementations may ignore one or all of them. Hello
     // therefore enforces date filtering, ordering and the final limit locally.
-    $limit = 200;
+    $limit = max(1, min(200, (int) $limit));
     $what = 'id,title,url,date-created,date-modified,type,subtype,image';
     $collection_options = array(
         'since' => $since,
@@ -1231,6 +1231,7 @@ function HELLO_getPluginDigestCandidates($plugin, $since, $uid = 0)
     }
 
     $retval = array();
+    $available_sources = HELLO_getAvailableDigestSources();
     foreach ($items as $item) {
         if (!is_array($item)) {
             continue;
@@ -1266,7 +1267,6 @@ function HELLO_getPluginDigestCandidates($plugin, $since, $uid = 0)
             'source_label' => ucfirst($plugin),
         );
 
-        $available_sources = HELLO_getAvailableDigestSources();
         if (isset($available_sources[$plugin])) {
             $normalized['source_label'] = $available_sources[$plugin];
         }
@@ -1395,7 +1395,7 @@ function HELLO_getPluginDigestDetail($plugin, $id, $uid = 0)
     return $detail;
 }
 
-function HELLO_getDigestCandidates($sources, $since, $uid = 0)
+function HELLO_getDigestCandidates($sources, $since, $uid = 0, &$failed_sources = null)
 {
     if (!is_array($sources) || empty($sources)) {
         $sources = array('stories');
@@ -1407,6 +1407,7 @@ function HELLO_getDigestCandidates($sources, $since, $uid = 0)
     // subtype cannot hide the others.
     $per_subtype_limit = 5;
     $items = array();
+    $failed_sources = array();
 
     if (in_array('stories', $sources, true)) {
         $story_items = HELLO_getStoryDigestCandidates($since);
@@ -1416,13 +1417,43 @@ function HELLO_getDigestCandidates($sources, $since, $uid = 0)
         $items = array_merge($items, array_slice($story_items, 0, $per_subtype_limit));
     }
 
+    // Keep the failing provider identifiable even if it calls exit() or
+    // hits an uncaught fatal error (including a PHP execution timeout).
+    $active_source = '';
+    register_shutdown_function(function () use (&$active_source) {
+        if ($active_source !== '') {
+            $last = error_get_last();
+            $message = 'Hello digest: source ' . $active_source . ' interrupted content refresh';
+            if (is_array($last) && in_array($last['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR), true)) {
+                $message .= ': ' . $last['message'] . ' in ' . $last['file'] . ':' . $last['line'];
+            }
+            error_log($message);
+            COM_errorLog($message);
+        }
+    });
+
     $available = HELLO_getAvailableDigestSources();
     foreach ($sources as $source) {
         if ($source === 'stories' || !isset($available[$source])) {
             continue;
         }
 
-        $source_items = HELLO_getPluginDigestCandidates($source, $since, $uid);
+        $active_source = $source;
+        try {
+            // The picker shows at most five per subtype. Keep headroom for
+            // mixed collections without constructing hundreds of URLs.
+            $source_items = HELLO_getPluginDigestCandidates($source, $since, $uid, 30);
+        } catch (Exception $e) {
+            COM_errorLog('Hello digest: source ' . $source . ': ' . $e->getMessage());
+            $failed_sources[] = $source;
+            continue;
+        } catch (Throwable $e) {
+            COM_errorLog('Hello digest: source ' . $source . ': ' . $e->getMessage());
+            $failed_sources[] = $source;
+            continue;
+        } finally {
+            $active_source = '';
+        }
         usort($source_items, function ($a, $b) {
             return strcmp($b['date'], $a['date']);
         });
