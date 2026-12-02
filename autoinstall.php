@@ -54,7 +54,7 @@ function plugin_autoinstall_hello($pi_name)
         'pi_name'         => $pi_name,
         'pi_display_name' => $pi_display_name,
         'pi_version'      => '2.3.0',
-        'pi_gl_version'   => '2.1.1',
+        'pi_gl_version'   => '2.2.2',
         'pi_homepage'     => 'http://geeklog.fr'
     );
 

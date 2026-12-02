@@ -1,10 +1,10 @@
 # Geeklog Hello Plugin
 
-![Version](https://img.shields.io/badge/version-2.2.1-blue.svg)
-![Geeklog](https://img.shields.io/badge/Geeklog-2.1.1%20to%202.2.2-green.svg)
+![Version](https://img.shields.io/badge/version-2.3.0-blue.svg)
+![Geeklog](https://img.shields.io/badge/Geeklog-2.2.2%2B-green.svg)
 ![PHP](https://img.shields.io/badge/PHP-5.6%20to%208.x-green.svg)
 
-**Hello 2.2.1** is a newsletter, digest and email campaign plugin for Geeklog CMS. It provides queued bulk delivery, article digests, subscriber management, engagement statistics, configurable throttling and standards-based unsubscribe handling.
+**Hello 2.3.0 (development branch)** is a newsletter, digest and email campaign plugin for Geeklog CMS. It provides queued bulk delivery, article digests, subscriber management, engagement statistics, configurable throttling and standards-based unsubscribe handling.
 
 Version 2.2.1 focuses on deliverability, safer tracking, administrator testing, queue control and security while preserving compatibility with Geeklog 2.1.1 through 2.2.2.
 
@@ -34,9 +34,9 @@ Version 2.2.1 focuses on deliverability, safer tracking, administrator testing, 
 
 ## Compatibility
 
-Hello 2.2.1 is designed for:
+Hello 2.3.0 targets:
 
-- Geeklog 2.1.1 through 2.2.2.
+- Geeklog 2.2.2 minimum; Geeklog 2.2.3 is the compatibility target.
 - PHP 5.6 through PHP 8.x, subject to the PHP version supported by the selected Geeklog release.
 - Geeklog mail backends (`mail`, `sendmail`, SMTP/SMTPS) through the Geeklog mail layer.
 
@@ -54,7 +54,7 @@ plugin administration files. The campaign subject and HTML body are escaped when
 restoring the form after a test or validation error.
 
 JavaScript integration checks with simulated editor adapters pass. Browser testing
-on Geeklog 2.2.3, historical-version regression testing, and the complete installation
+on Geeklog 2.2.3, Geeklog 2.2.2 regression testing, and the complete installation
 and upgrade checks are still required before declaring release compatibility.
 
 ## Deliverability improvements in 2.2.1

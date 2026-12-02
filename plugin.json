@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "hello",
+  "name": "Hello",
+  "icon": "admin/images/hello.png",
+  "requires": {
+    "geeklog": "2.2.2"
+  }
+}

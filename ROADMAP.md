@@ -237,7 +237,7 @@ Before changing digest behavior:
 - document current digest rendering inputs;
 - identify which logic can become generic;
 - identify which logic must remain Story-specific;
-- test `PLG_getItemInfo()` behavior on Geeklog 2.1.1 and 2.2.2;
+- test `PLG_getItemInfo()` behavior on Geeklog 2.2.2 and 2.2.3;
 - test compatible content plugins as they become available;
 - define fallbacks where collection APIs are missing.
 
@@ -768,7 +768,7 @@ At minimum, live sending and subscriber personal-data access should be evaluated
 
 Target remains:
 
-- Geeklog 2.1.1 through 2.2.2;
+- Geeklog 2.2.2 minimum, with 2.2.3 as the compatibility target;
 - PHP 5.6 through PHP 8.x where practical.
 
 Requirements:
@@ -887,7 +887,7 @@ Hello must treat `excerpt`, `image`, source label and date as optional presentat
 
 32. Document API/service capabilities.
 33. Document digest consent and automatic-send semantics.
-34. Test Geeklog 2.1.1 and 2.2.2.
+34. Test Geeklog 2.2.2 and 2.2.3.
 35. Test PHP 5.6 and current supported PHP 8.x target.
 36. Test multisite and staggered shared-file upgrades.
 
