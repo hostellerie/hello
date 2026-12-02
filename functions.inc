@@ -434,22 +434,30 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
     return $display;
 }
 
-/** Keep the theme's normal left blocks, but suppress right blocks. */
-function HELLO_adminBlocks($unused, $side)
-{
-    return $side === 'left' ? COM_showBlocks('left') : '';
-}
-
-/** Render a focused administrative workspace using the core layout API. */
+/** Render the normal left navigation, without right blocks, for this request only. */
 function HELLO_adminDocument($content)
 {
     global $_CONF;
     $url = htmlspecialchars($_CONF['site_admin_url'] . '/plugins/hello/hello-admin.css', ENT_QUOTES, 'UTF-8');
-    return COM_createHTMLDocument($content, array(
-        'what' => 'menu',
-        'custom' => array('HELLO_adminBlocks', ''),
-        'headercode' => '<link rel="stylesheet" type="text/css" href="' . $url . '" />'
-    ));
+    $had_setting = array_key_exists('show_right_blocks', $_CONF);
+    $previous_setting = $had_setting ? $_CONF['show_right_blocks'] : null;
+
+    // Geeklog treats rightblock=0 as "follow site configuration", not as
+    // a forced off switch. Leave the default left-block renderer in place.
+    $_CONF['show_right_blocks'] = false;
+    try {
+        return COM_createHTMLDocument($content, array(
+            'what' => 'menu',
+            'rightblock' => 0,
+            'headercode' => '<link rel="stylesheet" type="text/css" href="' . $url . '" />'
+        ));
+    } finally {
+        if ($had_setting) {
+            $_CONF['show_right_blocks'] = $previous_setting;
+        } else {
+            unset($_CONF['show_right_blocks']);
+        }
+    }
 }
 
 /**
