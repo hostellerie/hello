@@ -59,7 +59,7 @@ if (!SEC_hasRights ('hello.edit')) {
 */
 function display_mailform ($vars=array())
 {
-    global $_CONF, $_SCRIPTS, $_TABLES, $_USER, $LANG31, $LANG_HELLO01;
+    global $_CONF, $_TABLES, $_USER, $LANG31, $LANG_HELLO01;
 
     $retval = '';
     if (isset($_USER['uid']) && (int) $_USER['uid'] > 1) {
@@ -69,7 +69,6 @@ function display_mailform ($vars=array())
     // Follow Geeklog's site-wide setting and the current user's preference.
     $use_advanced_editor = !empty($_CONF['advanced_editor']) &&
         !empty($_USER['advanced_editor']);
-    $legacy_editor = false;
 
     if ($use_advanced_editor) {
         // Resolve the actual admin directory (including renamed admin paths).
@@ -78,14 +77,7 @@ function display_mailform ($vars=array())
         if ($html_path !== '' && strpos($admin_path, $html_path . '/') === 0
             && is_file(__DIR__ . '/hello-editor.js')) {
             $custom = substr($admin_path, strlen($html_path)) . '/hello-editor.js';
-            if (function_exists('COM_setupAdvancedEditor')) {
-                COM_setupAdvancedEditor($custom, 'hello.edit');
-            } else {
-                // Historical Geeklog versions without the common editor API.
-                $legacy_editor = true;
-                $_SCRIPTS->setJavaScriptFile('ckeditor', '/editors/ckeditor/ckeditor.js', true, 100);
-                $_SCRIPTS->setJavaScriptFile('hello_editor', $custom, true, 110);
-            }
+            COM_setupAdvancedEditor($custom, 'hello.edit');
         }
         // An incomplete installation still displays the raw HTML textarea.
     }
@@ -93,7 +85,6 @@ function display_mailform ($vars=array())
     $mail_templates = new Template ($_CONF['path'] . 'plugins/hello/templates/admin/');
     // Both modes need the same campaign fields, including the scheduled date.
     $mail_templates->set_file('form', 'mailform_advanced.thtml');
-    $mail_templates->set_var('hello_legacy_editor', $legacy_editor ? '1' : '0');
 
     $mail_templates->set_var ('site_url', $_CONF['site_url']);
     $mail_templates->set_var ('site_admin_url', $_CONF['site_admin_url']);

@@ -775,7 +775,7 @@ Requirements:
 
 - no PHP syntax above the supported floor in shared code;
 - feature detection preferred where Geeklog APIs differ;
-- preserve legacy `COM_mail()` fallback;
+- use the common Advanced Editor and `Geeklog\Mail` APIs available in Geeklog 2.2.2 and later; preserve raw textarea mode when the editor is disabled;
 - new shared-file code must work before each site's persisted upgrade completes;
 - database migrations must be non-destructive and repeatable where practical.
 

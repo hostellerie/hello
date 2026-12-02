@@ -21,17 +21,6 @@
                 sync = function () {
                     AdvancedEditor.set_postcontent();
                 };
-            } else if (field.getAttribute('data-hello-legacy-editor') === '1' &&
-                typeof CKEDITOR !== 'undefined') {
-                var editor = CKEDITOR.replace('message_html', {
-                    toolbar: 'toolbar1',
-                    height: 500
-                });
-                sync = function () {
-                    if (editor && editor.status === 'ready') {
-                        field.value = editor.getData();
-                    }
-                };
             }
         } catch (error) {
             // Keep the original textarea usable if initialization fails.

@@ -2080,11 +2080,8 @@ function plugin_check_hello()
 }
 
 /**
- * Send email bypassing COM_mail in Geeklog 2.2.0+ 
- * 
- * In Geeklog 2.2.0+, COM_mail() forcefully overwrites the $from address with $_CONF['noreply_mail'] 
- * if they are different, and appends a "do not reply" footer. 
- * For a marketing tool, we want the actual sender.
+ * Send through Geeklog's mail layer while retaining the campaign sender.
+ * COM_mail() can replace the sender and append a notice.
  */
 function HELLO_mail($to, $subject, $message, $from = '', $html = false, $priority = 0, $optional = null) {
     global $_CONF;
@@ -2126,11 +2123,8 @@ function HELLO_mail($to, $subject, $message, $from = '', $html = false, $priorit
             $_CONF['mail_charset'] = 'UTF-8';
         }
 
-        if ($html && class_exists('\\Geeklog\\Mail')) {
-            $body = array($message, HELLO_tagToPlain($message));
-            return \Geeklog\Mail::send($to, $subject, $body, $from, true, $priority, $optional);
-        }
-        return COM_mail($to, $subject, $message, $from, $html, $priority, $optional);
+        $body = $html ? array($message, HELLO_tagToPlain($message)) : $message;
+        return \Geeklog\Mail::send($to, $subject, $body, $from, $html, $priority, $optional);
     } finally {
         if ($previous_ctype !== false) {
             setlocale(LC_CTYPE, $previous_ctype);

@@ -40,7 +40,7 @@ Hello 2.3.0 targets:
 - PHP 5.6 through PHP 8.x, subject to the PHP version supported by the selected Geeklog release.
 - Geeklog mail backends (`mail`, `sendmail`, SMTP/SMTPS) through the Geeklog mail layer.
 
-The plugin keeps a legacy `COM_mail()` path for older Geeklog versions. When the modern `Geeklog\Mail` class is available, Hello can pass both HTML and plain-text bodies.
+Hello uses `Geeklog\Mail::send()` directly for all messages, with HTML and plain-text alternatives for HTML campaigns. Geeklog 2.2.2 and later provide the required mail and Advanced Editor APIs. Older Geeklog-specific editor and mail fallbacks have been removed; existing Hello database upgrades and historical tracking links remain supported.
 
 ### Hello 2.3.0 development branch — Geeklog 2.2.3
 
