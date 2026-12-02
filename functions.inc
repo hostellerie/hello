@@ -409,9 +409,62 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
     }
     
     $display .= ADMIN_createMenu($menu_arr, $instructions, $icon);
+    $display .= HELLO_mailEncodingWarning();
 
     // return results
     return $display;
+}
+
+/**
+ * Report mail encoding problems without changing the site's configuration or locale.
+ * The probe mirrors Geeklog's byte-level control character filter.
+ */
+function HELLO_mailEncodingWarning()
+{
+    global $_CONF, $LANG_HELLO01;
+
+    $configured_locale = isset($_CONF['locale']) ? (string) $_CONF['locale'] : '';
+    $actual_locale = (string) setlocale(LC_CTYPE, 0);
+    $site_charset = COM_getCharset();
+    $mail_charset = empty($_CONF['mail_charset']) ? $site_charset : $_CONF['mail_charset'];
+
+    $sample = "\xF0\x9F\x93\x9A \xC3\x89";
+    $locale_unsafe = preg_replace('/[[:cntrl:]]/', '', $sample) !== $sample
+        || (preg_match('/utf-?8/i', $configured_locale)
+            && !preg_match('/utf-?8/i', $actual_locale));
+    $site_utf8 = strtolower(str_replace('-', '', trim($site_charset))) === 'utf8';
+    $mail_utf8 = strtolower(str_replace('-', '', trim($mail_charset))) === 'utf8';
+
+    $warnings = array();
+    if ($locale_unsafe) {
+        $warnings[] = $LANG_HELLO01['encoding_warning_locale'];
+    }
+    if (!$site_utf8) {
+        $warnings[] = $LANG_HELLO01['encoding_warning_site'];
+    }
+    if (!$mail_utf8) {
+        $warnings[] = $LANG_HELLO01['encoding_warning_mail'];
+    }
+    if (empty($warnings)) {
+        return '';
+    }
+
+    $message = '<ul>';
+    foreach ($warnings as $warning) {
+        $message .= '<li>' . $warning . '</li>';
+    }
+    $message .= '</ul><p>' . sprintf($LANG_HELLO01['encoding_warning_values'],
+        htmlspecialchars($configured_locale, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        htmlspecialchars($actual_locale, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        htmlspecialchars($site_charset, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        htmlspecialchars($mail_charset, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</p>';
+    if (SEC_inGroup('Root')) {
+        $message .= '<p><a href="' . htmlspecialchars($_CONF['site_admin_url']
+            . '/configuration.php?conf_group=Core', ENT_QUOTES, 'UTF-8') . '">'
+            . $LANG_HELLO01['encoding_warning_link'] . '</a></p>';
+    }
+
+    return COM_showMessageText($message, $LANG_HELLO01['encoding_warning_title']);
 }
 
 function HELLO_undoSpecialChars( $string )
