@@ -2043,15 +2043,44 @@ function HELLO_mail($to, $subject, $message, $from = '', $html = false, $priorit
         $from = $_CONF['site_mail'];
     }
 
-    if (COM_isEmail($to)) {
+    if (!COM_isEmail($to)) {
+        return false;
+    }
+
+    // Geeklog's mail layer uses a locale-sensitive byte-level control
+    // character filter. In locales such as fr_FR (ISO-8859-1), it can
+    // remove UTF-8 continuation bytes from e.g. emoji and accented letters.
+    // Use the C locale for the duration of the send to retain UTF-8 bytes
+    // while keeping the core's CR/LF and ASCII control-character protection.
+    $previous_ctype = setlocale(LC_CTYPE, 0);
+    $had_mail_charset = array_key_exists('mail_charset', $_CONF);
+    $previous_mail_charset = $had_mail_charset ? $_CONF['mail_charset'] : null;
+    try {
+        setlocale(LC_CTYPE, 'C');
+
+        // Hello receives UTF-8 text on UTF-8 sites; the MIME charset must
+        // describe those bytes, including four-byte characters such as emoji.
+        // Preserve the configured charset on historical non-UTF-8 sites.
+        $site_charset = strtolower(str_replace('-', '', COM_getCharset()));
+        if ($site_charset === 'utf8') {
+            $_CONF['mail_charset'] = 'UTF-8';
+        }
+
         if ($html && class_exists('\\Geeklog\\Mail')) {
             $body = array($message, HELLO_tagToPlain($message));
             return \Geeklog\Mail::send($to, $subject, $body, $from, true, $priority, $optional);
         }
         return COM_mail($to, $subject, $message, $from, $html, $priority, $optional);
+    } finally {
+        if ($previous_ctype !== false) {
+            setlocale(LC_CTYPE, $previous_ctype);
+        }
+        if ($had_mail_charset) {
+            $_CONF['mail_charset'] = $previous_mail_charset;
+        } else {
+            unset($_CONF['mail_charset']);
+        }
     }
-    
-    return false;
 }
 
 ?>
