@@ -298,16 +298,33 @@ function HELLO_send_digest()
             $display .= '<p>' . $LANG_HELLO01['no_stories'] . '</p>';
         } else {
             // Isolate email styles and untrusted article HTML from the admin page.
-            // No scripts, forms, same-origin access, or tracking endpoints.
-            $head = '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
+            // Scripts and forms stay sandboxed. Same-origin access is only needed
+            // by the parent to measure the rendered document.
+            $head = '<head><base target="_blank"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
                 . 'img-src https: http: data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"></head>';
             $preview = str_replace('<html>', '<html>' . $head, $preview);
             // Keep the preview usable even if an older admin stylesheet is cached.
-            $display .= '<iframe class="hello-digest-preview-frame" sandbox="" width="100%" height="900"'
-                . ' style="display:block;width:100%;max-width:100%;height:85vh;min-height:420px;'
+            $display .= '<iframe id="hello-digest-preview-frame" class="hello-digest-preview-frame" sandbox="allow-same-origin" width="100%" height="900"'
+                 . ' style="display:block;width:100%;max-width:100%;height:85vh;min-height:0;'
                 . 'box-sizing:border-box;border:1px solid #aaa6;background:#f4f4f4;" title="'
                 . htmlspecialchars($LANG_HELLO01['digest_preview_title'], ENT_QUOTES, 'UTF-8')
                 . '" srcdoc="' . htmlspecialchars($preview, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
+            $display .= '<script>(function(){'
+                . 'var frame=document.getElementById("hello-digest-preview-frame");'
+                . 'if(!frame){return;}var observer;'
+                . 'function fit(){try{var doc=frame.contentDocument;'
+                . 'if(!doc||doc.URL!=="about:srcdoc"||!doc.body){return;}'
+                . 'var h=Math.ceil(doc.body.getBoundingClientRect().height)+2;'
+                . 'if(h>2&&frame.style.height!==h+"px"){frame.style.height=h+"px";}'
+                . '}catch(e){}}'
+                . 'function ready(){try{if(observer){observer.disconnect();}'
+                . 'var doc=frame.contentDocument;if(!doc||doc.URL!=="about:srcdoc"||!doc.body){return;}'
+                . 'fit();if(typeof ResizeObserver!=="undefined"){observer=new ResizeObserver(fit);'
+                . 'observer.observe(doc.body);}'
+                . 'var imgs=doc.images;for(var i=0;i<imgs.length;i++){imgs[i].addEventListener("load",fit);imgs[i].addEventListener("error",fit);}'
+                . '}catch(e){}}'
+                . 'frame.addEventListener("load",ready);window.addEventListener("resize",fit);ready();'
+                . '})();</script>';
         }
         $display .= '</div>';
     }
