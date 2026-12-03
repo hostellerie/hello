@@ -97,6 +97,17 @@ try {
     if (HELLO_emailUserTopics(true, false, $options, true) !== '') {
         throw new RuntimeException('Plugin-only selection unexpectedly includes articles.');
     }
+    $gallery = HELLO_digestGalleryGrid(array(
+        array('id' => '123456', 'title' => '123456', 'subtype' => 'media', 'image' => 'https://example.org/thumb.jpg',
+            'preview_image' => 'https://example.org/display.jpg', 'url' => 'https://example.org/photo', 'excerpt' => ''),
+        array('id' => '2', 'title' => 'Film', 'subtype' => 'media', 'mime_type' => 'video/mp4',
+            'image' => 'https://example.org/film.jpg', 'url' => 'https://example.org/video', 'excerpt' => ''),
+    ));
+    if (strpos($gallery, '123456') !== false || strpos($gallery, 'display.jpg') === false
+        || strpos($gallery, 'thumb.jpg') !== false || strpos($gallery, 'Voir la vidéo') === false
+        || substr_count($gallery, '<a href=') !== 2) {
+        throw new RuntimeException('Unexpected MediaGallery digest rendering.');
+    }
     echo "Digest section and read-only preview tests passed.\n";
 } finally {
     unlink($root . '/plugins/hello');

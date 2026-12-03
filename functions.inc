@@ -1252,6 +1252,7 @@ function HELLO_getPluginDigestCandidates($plugin, $since, $uid = 0, $limit = 200
     // advisory option and keep returning media only.
     if ($plugin === 'mediagallery') {
         $collection_options['subtypes'] = array('album', 'media');
+        $what .= ',preview_image,mime_type,media_type';
     } elseif ($plugin === 'documents') {
         $collection_options['subtypes'] = array('category', 'document');
     }
@@ -1304,6 +1305,16 @@ function HELLO_getPluginDigestCandidates($plugin, $since, $uid = 0, $limit = 200
             'image' => isset($item['image']) ? (string) $item['image'] : '',
             'source_label' => ucfirst($plugin),
         );
+
+        if ($plugin === 'mediagallery') {
+            $normalized['preview_image'] = isset($item['preview_image']) ? (string) $item['preview_image'] : '';
+            $normalized['mime_type'] = isset($item['mime_type']) ? (string) $item['mime_type'] : '';
+            $normalized['media_type'] = isset($item['media_type']) ? (string) $item['media_type'] : '';
+            if ($normalized['title'] === '' || $normalized['title'] === $normalized['id']) {
+                $normalized['title'] = $LANG_HELLO01['digest_gallery_untitled'];
+                $normalized['untitled'] = true;
+            }
+        }
 
         if (isset($available_sources[$plugin])) {
             $normalized['source_label'] = $available_sources[$plugin];
@@ -1563,6 +1574,61 @@ function HELLO_digestEmailSectionHeading($label)
     return '<h2 style="margin:24px 0 0; padding:10px 14px; background-color:#edf2f6; '
         . 'border-left:4px solid #2980b9; color:#2c3e50; font-size:18px; line-height:1.4;">'
         . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</h2>';
+}
+
+/** Render MediaGallery independently of the editorial article layout. */
+function HELLO_digestGalleryGrid($items)
+{
+    global $LANG_HELLO01;
+
+    $html = '<div style="text-align:center;font-size:0;padding:12px 0 0;">';
+    foreach ($items as $index => $item) {
+        $album = isset($item['subtype']) && $item['subtype'] === 'album';
+        $video = (!empty($item['mime_type']) && strpos(strtolower($item['mime_type']), 'video/') === 0)
+            || (isset($item['media_type']) && (string) $item['media_type'] === '1');
+        $label = $album ? $LANG_HELLO01['digest_gallery_album'] : ($video
+            ? $LANG_HELLO01['digest_gallery_video'] : $LANG_HELLO01['digest_gallery_media']);
+        $title = trim(strip_tags($item['title']));
+        if (!empty($item['untitled']) || $title === (string) $item['id']) {
+            $title = '';
+        }
+        $image = !empty($item['preview_image']) ? $item['preview_image'] : $item['image'];
+        $url = htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8');
+        // Hybrid two-column layout: Outlook gets cells; other clients wrap on narrow screens.
+        if ($index % 2 === 0) {
+            $html .= '<!--[if mso]><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><![endif]-->';
+        }
+        $html .= '<!--[if mso]><td width="50%" valign="top"><![endif]-->'
+            . '<div style="display:inline-block;width:100%;max-width:270px;vertical-align:top;text-align:left;">'
+            . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td style="padding:8px;">'
+            . '<a href="' . $url . '" style="display:block;color:#2c3e50;text-decoration:none;font-size:14px;line-height:1.4;">';
+        if ($image !== '') {
+            $html .= '<img src="' . htmlspecialchars($image, ENT_QUOTES, 'UTF-8')
+                . '" alt="' . htmlspecialchars($title !== '' ? $title : $label, ENT_QUOTES, 'UTF-8')
+                . '" width="254" style="display:block;width:100%;max-width:254px;height:auto;border:0;border-radius:4px;" />';
+        }
+        if ($title !== '') {
+            $html .= '<strong style="display:block;margin:8px 0 2px;">'
+                . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</strong>';
+        }
+        if ($video || $album || $title === '') {
+            $html .= '<span style="display:block;color:#2980b9;margin-top:6px;">'
+                . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</span>';
+        }
+        $html .= '</a>';
+        if (!empty($item['excerpt'])) {
+            $html .= '<p style="font-size:13px;color:#555;line-height:1.4;margin:6px 0;">'
+                . htmlspecialchars(trim(strip_tags($item['excerpt'])), ENT_QUOTES, 'UTF-8') . '</p>';
+        }
+        $html .= '</td></tr></table></div><!--[if mso]></td><![endif]-->';
+        if ($index % 2 === 1 || $index === count($items) - 1) {
+            if ($index % 2 === 0) {
+                $html .= '<!--[if mso]><td width="50%"></td><![endif]-->';
+            }
+            $html .= '<!--[if mso]></tr></table><![endif]-->';
+        }
+    }
+    return $html . '</div>';
 }
 
 function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(), $preview_mode=false)
@@ -1909,6 +1975,10 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
         
         foreach (HELLO_groupDigestItems($extra_items) as $group) {
             $mailtext .= HELLO_digestEmailSectionHeading($group['label']);
+            if ($group['items'][0]['source'] === 'mediagallery') {
+                $mailtext .= HELLO_digestGalleryGrid($group['items']);
+                continue;
+            }
             foreach ($group['items'] as $item) {
                 $mailtext .= '<div style="border-bottom:1px solid #eeeeee; padding:20px 0;">';
                 $mailtext .= '<h3 style="margin:5px 0 8px 0; font-size:20px;">'
