@@ -72,6 +72,13 @@ function HELLO_count_hello () {
         $retval .= '<p><small><em>' . sprintf($LANG_HELLO01['manual_paused_note'], $paused_or_future) . '</em></small></p>';
     }
     
+    $preparing = (int) DB_getItem($_TABLES['hello'], 'COUNT(*)', "kind='digest' AND status=2");
+    if ($preparing > 0) {
+        $retval .= '<p><strong>' . $LANG_HELLO01['digest_preparing'] . '</strong></p>';
+        $retval .= '<form method="post" action="' . $_CONF['site_admin_url'] . '/plugins/hello/manual.php">'
+            . '<input type="hidden" name="' . CSRF_TOKEN . '" value="' . SEC_createToken() . '">'
+            . '<button type="submit" name="action" value="prepare">' . $LANG_HELLO01['digest_prepare_next'] . '</button></form>';
+    }
     if ($hellos > 0) {
         $token = SEC_createToken();
         $retval .= '<form action="' . $_CONF['site_admin_url'] . '/plugins/hello/manual.php" method="post">';
@@ -111,7 +118,15 @@ $action = isset($_POST['action']) ? $_POST['action'] : '';
 // Process the requested batch before building the navigation so its count
 // reflects the remaining queue, not the count before the send.
 $body = '';
-if ($action === 'go') {
+if ($action === 'prepare') {
+    if (SEC_checkToken()) {
+        HELLO_prepareDigestQueue();
+    } else {
+        $body .= COM_showMessageText($MESSAGE[37], $MESSAGE[30]);
+    }
+    $body .= HELLO_count_hello();
+    $body .= HELLO_queue_maintenance();
+} elseif ($action === 'go') {
     if (SEC_checkToken()) {
         $body .= HELLO_send_hello(true);
     } else {

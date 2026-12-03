@@ -125,7 +125,16 @@ function HELLO_getListField_hello ($fieldname, $fieldvalue, $A, $icon_arr) {
             global $LANG_HELLO01;
             // Count remaining emails in queue for this campaign
             $queue_count = (int) DB_getItem($_TABLES['hello_queue'], 'COUNT(*)', "hello_id = {$A['hello_id']}");
-            if ($queue_count > 0) {
+            if ((int) $A['status'] === 2) {
+                $token = SEC_createToken();
+                $retval = '<strong>' . $LANG_HELLO01['digest_preparing'] . '</strong> (' . $queue_count . ' ' . $LANG_HELLO01['emails_remaining'] . ')';
+                $retval .= '<form action="' . $_CONF['site_admin_url'] . '/plugins/hello/read_email.php" method="post">'
+                    . '<input type="hidden" name="hello_id" value="' . (int) $A['hello_id'] . '">'
+                    . '<input type="hidden" name="' . CSRF_TOKEN . '" value="' . $token . '">'
+                    . '<button type="submit" name="mode" value="stop">' . $LANG_HELLO01['action_stop'] . '</button></form>';
+            } elseif ((int) $A['status'] === 3) {
+                $retval = $LANG_HELLO01['digest_cancelled'];
+            } elseif ($queue_count > 0) {
                 // Campaign is in progress
                 $status = isset($A['status']) ? (int)$A['status'] : 0;
                 
@@ -162,11 +171,16 @@ function display_hello($hello_id) {
     global $_CONF, $_TABLES, $LANG_HELLO01;
 
 	$hello_id = (int) $hello_id;
-	$requete ="SELECT content, subject, quantity FROM {$_TABLES['hello']} WHERE hello_id = " . $hello_id . " limit 1";
+	$requete ="SELECT content, subject, quantity, status FROM {$_TABLES['hello']} WHERE hello_id = " . $hello_id . " limit 1";
 	$result_objet_cherche = DB_query($requete);
     $objet_cherche = DB_fetchArray($result_objet_cherche);
 	
     $content = $objet_cherche ? (string)$objet_cherche['content'] : '';
+    $isPreparing = $objet_cherche && (int) $objet_cherche['status'] === 2;
+    if ($isPreparing) {
+        $job = json_decode($content, true);
+        $content = htmlspecialchars(isset($job['summary']) ? $job['summary'] : '', ENT_QUOTES, 'UTF-8');
+    }
     $subject = $objet_cherche ? (string)$objet_cherche['subject'] : '';
     $quantity = $objet_cherche ? (int)$objet_cherche['quantity'] : 0;
     
@@ -212,7 +226,7 @@ function display_hello($hello_id) {
     $stats_html = '<div style="background:#f9f9f9; padding: 10px; margin-bottom: 20px; border:1px solid #ddd;">';
     
     // Check if it's a legacy campaign (no stats recorded but emails were sent)
-    if ($sent == 0 && $quantity > 0) {
+    if (!$isPreparing && $sent == 0 && $quantity > 0) {
         $stats_html .= '<h4 style="color:#d32f2f;">' . $LANG_HELLO01['crm_old_campaign'] . '</h4>';
         $stats_html .= '<p><em>' . sprintf($LANG_HELLO01['crm_old_campaign_desc'], $quantity) . '</em></p>';
     } else {
@@ -476,12 +490,31 @@ if ($mode == 'pause' || $mode == 'resume' || $mode == 'stop') {
 
     if ($hello_id > 0) {
         if ($mode == 'pause') {
-            DB_query("UPDATE {$_TABLES['hello']} SET status = 1 WHERE hello_id = $hello_id");
+            DB_query("UPDATE {$_TABLES['hello']} SET status = 1 WHERE hello_id = $hello_id AND status = 0");
         } else if ($mode == 'resume') {
-            DB_query("UPDATE {$_TABLES['hello']} SET status = 0 WHERE hello_id = $hello_id");
+            DB_query("UPDATE {$_TABLES['hello']} SET status = 0 WHERE hello_id = $hello_id AND status = 1");
         } else if ($mode == 'stop') {
-            DB_query("DELETE FROM {$_TABLES['hello_queue']} WHERE hello_id = $hello_id");
-            DB_query("UPDATE {$_TABLES['hello']} SET status = 0 WHERE hello_id = $hello_id");
+            $lockName = HELLO_digestPreparationLockName();
+            $lock = DB_query("SELECT GET_LOCK('$lockName', 5) AS acquired", 1);
+            if ($lock && (int) DB_fetchArray($lock)['acquired']) {
+                try {
+                    $status = (int) DB_getItem($_TABLES['hello'], 'status', "hello_id = $hello_id");
+                    if ($status === 2) {
+                        DB_query("UPDATE {$_TABLES['hello']} SET status=3, quantity=0, content='' WHERE hello_id=$hello_id AND status=2");
+                    }
+                    DB_query("DELETE FROM {$_TABLES['hello_queue']} WHERE hello_id = $hello_id");
+                    if ($status !== 2 && $status !== 3) {
+                        DB_query("UPDATE {$_TABLES['hello']} SET status = 0 WHERE hello_id = $hello_id");
+                    }
+                } finally {
+                    DB_query("SELECT RELEASE_LOCK('$lockName')", 1);
+                }
+            } else {
+                $display .= hello_admin_menu($LANG_HELLO01['read_email'], $LANG_HELLO01['inst_read']);
+                $display .= COM_showMessageText($LANG_HELLO01['digest_prepare_busy'], 'warning');
+                COM_output(HELLO_adminDocument($display));
+                exit;
+            }
         }
     }
 

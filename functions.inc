@@ -579,6 +579,60 @@ function HELLO_undoSpecialChars( $string )
 
 
 
+/**
+ * Prepare one approved digest batch under a database advisory lock.
+ * A preparing campaign is excluded from the delivery queue (status=2).
+ */
+function HELLO_digestPreparationLockName()
+{
+    global $_TABLES;
+    return DB_escapeString('hello_digest_' . substr(md5($_TABLES['hello']), 0, 24));
+}
+
+function HELLO_prepareDigestQueue()
+{
+    global $_TABLES;
+
+    $lockName = HELLO_digestPreparationLockName();
+    $lock = DB_query("SELECT GET_LOCK('$lockName', 0) AS acquired", 1);
+    if (!$lock || !(int) DB_fetchArray($lock)['acquired']) {
+        return;
+    }
+    try {
+        $res = DB_query("SELECT hello_id, creation, content FROM {$_TABLES['hello']} WHERE kind='digest' AND status=2 ORDER BY hello_id LIMIT 1", 1);
+        if (!$res || DB_numRows($res) === 0) {
+            return;
+        }
+        $row = DB_fetchArray($res);
+        $id = (int) $row['hello_id'];
+        $payload = json_decode($row['content'], true);
+        if (!is_array($payload) || !isset($payload['options'], $payload['cursor'], $payload['summary'])) {
+            COM_errorLog('Hello digest: invalid preparation state for campaign ' . $id);
+            return;
+        }
+        $job = array('id' => $id, 'creation' => $row['creation'], 'cursor' => (int) $payload['cursor']);
+        $progress = HELLO_emailUserTopics(false, false, $payload['options'], false, $job);
+        if (!is_array($progress)) {
+            throw new RuntimeException('Unable to prepare approved digest');
+        }
+        $quantity = (int) DB_getItem($_TABLES['hello_queue'], 'COUNT(*)', "hello_id = $id");
+        if ($progress['done']) {
+            $summary = DB_escapeString($payload['summary']);
+            DB_query("UPDATE {$_TABLES['hello']} SET status=0, quantity=$quantity, content='$summary' WHERE hello_id=$id AND status=2");
+        } else {
+            $payload['cursor'] = $progress['cursor'];
+            $state = DB_escapeString(json_encode($payload, JSON_UNESCAPED_UNICODE));
+            DB_query("UPDATE {$_TABLES['hello']} SET quantity=$quantity, content='$state' WHERE hello_id=$id AND status=2");
+        }
+    } catch (Exception $e) {
+        COM_errorLog('Hello digest preparation: ' . $e->getMessage());
+    } catch (Throwable $e) {
+        COM_errorLog('Hello digest preparation: ' . $e->getMessage());
+    } finally {
+        DB_query("SELECT RELEASE_LOCK('$lockName')", 1);
+    }
+}
+
 function HELLO_send_hello($manual = false) {
     global $_CONF, $_TABLES, $_USER, $LANG_HELLO01, $_HE_CONF;
 
@@ -587,6 +641,7 @@ function HELLO_send_hello($manual = false) {
     $h = 0;
 
     set_time_limit(260);
+    HELLO_prepareDigestQueue();
     $heure_script = date('YmdHi', time());
     
     // Check hourly limit guardrail
@@ -1068,7 +1123,7 @@ function HELLO_getLastCompletedDigest()
 
     $sql = "SELECT h.creation FROM {$_TABLES['hello']} h WHERE "
         . HELLO_digestCampaignPredicate()
-        . " AND h.quantity > 0 AND NOT EXISTS (SELECT 1 FROM {$_TABLES['hello_queue']} q WHERE q.hello_id = h.hello_id)"
+        . " AND h.status = 0 AND h.quantity > 0 AND NOT EXISTS (SELECT 1 FROM {$_TABLES['hello_queue']} q WHERE q.hello_id = h.hello_id)"
         . " AND (h.kind <> 'digest' OR (SELECT COUNT(*) FROM {$_TABLES['hello_stats']} st"
         . " WHERE st.hello_id = h.hello_id AND st.sent = 1) >= h.quantity)"
         . " ORDER BY h.creation DESC, h.hello_id DESC LIMIT 1";
@@ -1684,14 +1739,16 @@ function HELLO_digestGalleryGrid($items)
     return $html . '</div>';
 }
 
-function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(), $preview_mode=false)
+function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(), $preview_mode=false, $job=null)
 {
-    global $_CONF, $_TABLES, $LANG04, $LANG08, $LANG24, $LANG_HELLO01, $_USER;
+    global $_CONF, $_TABLES, $LANG04, $LANG08, $LANG24, $LANG_HELLO01, $_USER, $_HE_CONF;
 
     if (!is_array($options)) {
         $options = array();
     }
 
+    $live = !$test_mode && !$preview_mode;
+    $preparing = $live && is_array($job);
     $default_subject = '[' . $_CONF['site_name'] . '] ' . $LANG08[30] . strftime($_CONF['shortdate'], time());
     $subject_text = isset($options['subject']) && trim($options['subject']) !== ''
         ? trim(strip_tags($options['subject']))
@@ -1756,6 +1813,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
 
         $etids_select = $has_etids ? ", etids" : ", '' AS etids";
 
+        $cursor = $preparing ? (int) $job['cursor'] : 0;
         $usersql = "SELECT DISTINCT {$_TABLES['users']}.uid AS uuid, username, fullname, email{$etids_select} "
             . "FROM {$_TABLES['users']}, {$prefs_table} "
             . "WHERE {$_TABLES['users']}.uid > 1 AND {$_TABLES['users']}.status = 3 AND {$_TABLES['users']}.email <> '' "
@@ -1763,11 +1821,18 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
             . "AND emailfromadmin = 1 "
             . "AND NOT EXISTS (SELECT 1 FROM {$_TABLES['hello_subscriptions']} hs "
             . "WHERE hs.uid = {$_TABLES['users']}.uid AND hs.scope = 'digest' AND hs.subscribed = 0) "
-            . "ORDER BY {$_TABLES['users']}.uid";
+            . "AND {$_TABLES['users']}.uid > $cursor "
+            . "ORDER BY {$_TABLES['users']}.uid"
+            . ($preparing ? " LIMIT 20" : " LIMIT 0");
     }
  
-    $users = DB_query( $usersql );
-    $nrows = DB_numRows( $users );
+    if (!$live || $preparing) {
+        $users = DB_query($usersql, 1);
+        if (!$users) {
+            throw new RuntimeException('Unable to load digest recipients');
+        }
+        $nrows = DB_numRows($users);
+    }
  
     $lastrun = '';
     if (isset($options['since']) && trim($options['since']) !== '') {
@@ -1824,14 +1889,33 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
     }
     $content = addslashes($content_summary);
 	
-	if (!$test_mode && !$preview_mode) {
-	    $sql_ajout_hello = "INSERT INTO {$_TABLES['hello']} (subject, creation, email_group, quantity, content, kind) VALUES ('$subject', '$creation', '$email_group', '$quantity','$content','digest')";
-	    DB_query ($sql_ajout_hello);
-	    $new_hello_id = DB_insertId();
-	} else {
-	    $new_hello_id = 0;
-	}
- 
+    if ($live && !$preparing) {
+        // Persist the approved selection and let queue maintenance prepare it incrementally.
+        $options['since'] = $lastrun;
+        $payload = json_encode(array('options' => $options, 'cursor' => 0, 'summary' => $content_summary), JSON_UNESCAPED_UNICODE);
+        if ($payload === false) {
+            return COM_showMessageText($LANG_HELLO01['digest_prepare_error'], 'error');
+        }
+        $payload = DB_escapeString($payload);
+        $safeSubject = DB_escapeString($subject_text);
+        $safeGroup = DB_escapeString($email_group);
+        $sql = "INSERT INTO {$_TABLES['hello']} (subject, creation, email_group, quantity, content, kind, status)"
+            . " VALUES ('$safeSubject', '$creation', '$safeGroup', 0, '$payload', 'digest', 2)";
+        if (!DB_query($sql, 1)) {
+            COM_errorLog('Hello digest: unable to create preparation job');
+            return COM_showMessageText($LANG_HELLO01['digest_prepare_error'], 'error');
+        }
+        if ($online) {
+            echo COM_refresh($_CONF['site_admin_url'] . '/plugins/hello/read_email.php?msg=digest_queued');
+            exit;
+        }
+        return $LANG_HELLO01['digest_preparing'];
+    }
+    $new_hello_id = $preparing ? (int) $job['id'] : 0;
+    if ($preparing) {
+        $creation = $job['creation'];
+    }
+
     // For each user, pull the stories they want and email it to them
 	$successes = 0;
     $failures = 0;
@@ -1839,7 +1923,15 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
 	// Loop users
 	for( $x = 1; $x <= $nrows; $x++ )
     {
-        $U = DB_fetchArray( $users );
+        $U = DB_fetchArray($users);
+        if ($preparing) {
+            $recipient = (int) $U['uuid'];
+            // A retry after an interrupted request must not duplicate an already built message.
+            if ((int) DB_getItem($_TABLES['hello_queue'], 'COUNT(*)',
+                "hello_id = $new_hello_id AND uid = $recipient") > 0) {
+                continue;
+            }
+        }
 		
 		//No email for this user
 		if (!$preview_mode && $U['email'] == '') {
@@ -1853,17 +1945,19 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
         // Resolve non-Story items independently for this recipient so the
         // owning plugin remains authoritative for permissions.
         $extra_items = array();
+        $source_candidates = array();
         if (!empty($selected_items)) {
             foreach ($selected_items as $selected_key) {
                 if (strpos($selected_key, 'stories:') === 0) {
                     continue;
                 }
                 list($selected_source, $selected_id) = explode(':', $selected_key, 2);
-                $candidates = HELLO_getPluginDigestCandidates(
-                    $selected_source,
-                    $lastrun,
-                    (int) $U['uuid']
-                );
+                if (!isset($source_candidates[$selected_source])) {
+                    $source_candidates[$selected_source] = HELLO_getPluginDigestCandidates(
+                        $selected_source, $lastrun, (int) $U['uuid']
+                    );
+                }
+                $candidates = $source_candidates[$selected_source];
                 foreach ($candidates as $candidate) {
                     if ((string) $candidate['id'] === (string) $selected_id) {
                         $detail = HELLO_getPluginDigestDetail(
@@ -2108,14 +2202,17 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
         
         if (!$test_mode && !$preview_mode) {
 		    //Record in the hello queue
-		    $mailtext = addslashes($mailtext . $explication . $maillink . $tracking_pixel);
+            $mailtext = DB_escapeString($mailtext . $explication . $maillink . $tracking_pixel);
+            $mailfrom = DB_escapeString($mailfrom);
+            $mailto = DB_escapeString($U['email']);
+            $subject = DB_escapeString($subject_text);
             
 		    $sql_ajout_hello = "INSERT INTO {$_TABLES['hello_queue']} (expediteur, destinataire, creation, hello_id, subject, content, priority, uid) VALUES ('$mailfrom', '$mailto', '$creation', '$new_hello_id', '$subject', '$mailtext', '0', '$uid')";
 		
-		    if (DB_query ($sql_ajout_hello)) {
+		    if (DB_query($sql_ajout_hello, 1)) {
 			    $successes = $successes + 1;
 		    } else {
-			    $failures = $failures + 1;
+                throw new RuntimeException('Unable to queue digest recipient UID ' . $uid);
 		    }
         } else {
             // Send directly for tests without queuing, but exercise the same
@@ -2162,21 +2259,11 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
 	    $retval .= sprintf($LANG_HELLO01['send_failures'], $failures);
 	}
 	
-	if (!$test_mode && !$preview_mode) {
-        DB_query(
-            "UPDATE {$_TABLES['hello']} SET quantity = '$successes' "
-            . "WHERE hello_id = '$new_hello_id'"
-        );
-
-
-        if ($online) {
-            echo COM_refresh(
-                $_CONF['site_admin_url'] . '/plugins/hello/read_email.php?msg=digest_queued'
-            );
-            exit;
-        }
+    if ($preparing) {
+        // Advance only after every recipient in this batch was handled.
+        return array('cursor' => $nrows > 0 ? (int) $U['uuid'] : (int) $job['cursor'],
+            'done' => $nrows < 20);
     }
-
     return $retval;
 }
 

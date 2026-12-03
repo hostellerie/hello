@@ -21,10 +21,22 @@ function DB_query($sql)
         $GLOBALS['digest_writes'][] = $sql;
         return true;
     }
+    if (!empty($GLOBALS['queue_test'])) {
+        if (strpos($sql, 'SHOW COLUMNS') === 0) {
+            return (object) array('rows' => array(), 'index' => 0);
+        }
+        if (strpos($sql, 'INSERT INTO test_hello') === 0) {
+            $GLOBALS['queue_sql'][] = $sql;
+            return true;
+        }
+    }
     if (stripos(trim($sql), 'SELECT ') !== 0) {
         throw new RuntimeException('Preview attempted a database write: ' . $sql);
     }
     if (strpos($sql, 'FROM preview_users') !== false) {
+        if (!empty($GLOBALS['queue_test']) && strpos($sql, 'LIMIT 20') === false) {
+            throw new RuntimeException('Unbounded digest recipient query.');
+        }
         $rows = array(array('uuid' => 2, 'username' => 'Admin', 'fullname' => 'Admin', 'email' => 'admin@example.org', 'etids' => ''));
     } elseif (strpos($sql, 'FROM preview_topics') !== false) {
         $rows = array(array('tid' => 'news'));
@@ -42,6 +54,7 @@ function DB_query($sql)
 function DB_numRows($result) { return count($result->rows); }
 function DB_fetchArray($result) { return $result->rows[$result->index++]; }
 function DB_getItem($table, $column, $where) {
+    if (!empty($GLOBALS['queue_test']) && $table === 'test_hello_queue') { return 0; }
     if (strpos($where, 'hello_digest_done') !== false) { return $GLOBALS['digest_recorded']; }
     throw new RuntimeException('Unexpected history variable: ' . $where);
 }
@@ -127,6 +140,22 @@ try {
         'intro' => 'Preview introduction', 'sources' => array('stories'),
         'selected_items' => array('stories:one'),
     );
+    $_TABLES['userprefs'] = 'preview_userprefs';
+    $GLOBALS['queue_test'] = true;
+    $GLOBALS['queue_sql'] = array();
+    $result = HELLO_emailUserTopics(false, false, $options);
+    if ($result !== $LANG_HELLO01['digest_preparing'] || count($GLOBALS['queue_sql']) !== 1
+        || strpos($GLOBALS['queue_sql'][0], "'digest', 2)") === false) {
+        throw new RuntimeException('Digest approval must create only a blocked preparation job.');
+    }
+    $progress = HELLO_emailUserTopics(false, false, $options, false,
+        array('id' => 42, 'cursor' => 0, 'creation' => '202612030900'));
+    if ($progress !== array('cursor' => 2, 'done' => true)
+        || count($GLOBALS['queue_sql']) !== 2
+        || strpos($GLOBALS['queue_sql'][1], 'INSERT INTO test_hello_queue') !== 0) {
+        throw new RuntimeException('Digest preparation must build a bounded recipient batch.');
+    }
+    $GLOBALS['queue_test'] = false;
     $preview = HELLO_emailUserTopics(true, false, $options, true);
     foreach (array('Preview site', 'Preview introduction', 'Articles</h2>', 'Preview title',
         'Preview excerpt', 'https://example.org/images/test.jpg', 'article.php?story=one') as $expected) {
