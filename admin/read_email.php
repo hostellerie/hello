@@ -127,7 +127,7 @@ function HELLO_getListField_hello ($fieldname, $fieldvalue, $A, $icon_arr) {
             $queue_count = (int) DB_getItem($_TABLES['hello_queue'], 'COUNT(*)', "hello_id = {$A['hello_id']}");
             if ((int) $A['status'] === 2) {
                 $token = SEC_createToken();
-                $retval = '<strong>' . $LANG_HELLO01['digest_preparing'] . '</strong> (' . $queue_count . ' ' . $LANG_HELLO01['emails_remaining'] . ')';
+                $retval = HELLO_digestProgressHtml($A['hello_id'], $queue_count);
                 $retval .= '<form action="' . $_CONF['site_admin_url'] . '/plugins/hello/read_email.php" method="post">'
                     . '<input type="hidden" name="hello_id" value="' . (int) $A['hello_id'] . '">'
                     . '<input type="hidden" name="' . CSRF_TOKEN . '" value="' . $token . '">'
@@ -171,7 +171,7 @@ function display_hello($hello_id) {
     global $_CONF, $_TABLES, $LANG_HELLO01;
 
 	$hello_id = (int) $hello_id;
-	$requete ="SELECT content, subject, quantity, status FROM {$_TABLES['hello']} WHERE hello_id = " . $hello_id . " limit 1";
+	$requete ="SELECT content, subject, quantity, status, kind FROM {$_TABLES['hello']} WHERE hello_id = " . $hello_id . " limit 1";
 	$result_objet_cherche = DB_query($requete);
     $objet_cherche = DB_fetchArray($result_objet_cherche);
 	
@@ -242,7 +242,36 @@ function display_hello($hello_id) {
     }
     $stats_html .= '</div>';
     
-    $display_hello->set_var('hello_display', $stats_html . $content);
+    if ($objet_cherche && $objet_cherche['kind'] === 'digest') {
+        if (!$isPreparing) {
+            $content = htmlspecialchars($content, ENT_QUOTES, 'UTF-8');
+        }
+        $sample = '';
+        if (HELLO_ensureDigestPreviewColumn()) {
+            $sample = (string) DB_getItem($_TABLES['hello'], 'digest_preview', "hello_id=$hello_id");
+        }
+        if ($sample === '') {
+            $res = DB_query("SELECT content FROM {$_TABLES['hello_queue']} WHERE hello_id=$hello_id ORDER BY uid ASC, id ASC LIMIT 1", 1);
+            if ($res && DB_numRows($res)) {
+                $row = DB_fetchArray($res);
+                $sample = HELLO_safeDigestPreview($row['content']);
+                HELLO_archiveDigestPreview($hello_id);
+            }
+        }
+        $preview = '<h3>' . $LANG_HELLO01['digest_preview_title'] . '</h3>';
+        if ($sample !== '') {
+            $preview .= '<p>' . $LANG_HELLO01['digest_archived_preview_note'] . '</p>'
+                . HELLO_renderDigestPreview(HELLO_safeDigestPreview($sample));
+        } else {
+            $preview .= '<p>' . $LANG_HELLO01['digest_archived_preview_missing'] . '</p>';
+        }
+        if ($isPreparing) {
+            $stats_html = HELLO_digestProgressHtml($hello_id, $quantity) . '<br>' . $stats_html;
+        }
+        $display_hello->set_var('hello_display', $stats_html . $content . $preview);
+    } else {
+        $display_hello->set_var('hello_display', $stats_html . $content);
+    }
 	
     $display .= $display_hello->parse('output', 'display_hello');
 

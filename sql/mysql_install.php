@@ -46,6 +46,7 @@ CREATE TABLE {$_TABLES['hello']} (
   status tinyint(1) NOT NULL default '0',
   kind varchar(16) NOT NULL default 'campaign',
   content text NOT NULL,
+  digest_preview MEDIUMTEXT NULL,
   PRIMARY KEY  (hello_id)
 ) ENGINE=MyISAM
 ";

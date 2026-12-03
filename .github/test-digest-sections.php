@@ -122,6 +122,18 @@ try {
         throw new RuntimeException('Unavailable video was included.');
     }
     $_PLUGINS = array();
+    $sample = '<html><body><a href="https://example.org/hello/unsubscribe.php?token=secret">Unsubscribe</a>'
+        . '<img src="https://example.org/hello/track.php?h=1&amp;u=2" width="1" />'
+        . '<img src="https://example.org/photo.jpg"><a href="https://example.org/article">Read</a></body></html>';
+    $safe = HELLO_safeDigestPreview($sample);
+    if (strpos($safe, 'secret') !== false || strpos($safe, 'track.php') !== false
+        || strpos($safe, 'href=') !== false || strpos($safe, 'photo.jpg') === false
+        || strpos($safe, 'Read') === false) {
+        throw new RuntimeException('Digest snapshot must remove active links and tracking.');
+    }
+    if (strpos(HELLO_renderDigestPreview($safe), 'sandbox="allow-same-origin"') === false) {
+        throw new RuntimeException('Digest snapshot must use the isolated preview renderer.');
+    }
     $items = array(
         array('source' => 'forum', 'id' => '1'),
         array('source' => 'maps', 'id' => '2'),

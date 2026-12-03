@@ -589,6 +589,129 @@ function HELLO_digestPreparationLockName()
     return DB_escapeString('hello_digest_' . substr(md5($_TABLES['hello']), 0, 24));
 }
 
+/** Count recipients using the same eligibility rules as digest preparation. */
+function HELLO_digestRecipientCount($cursor = null)
+{
+    global $_TABLES;
+    $prefs = isset($_TABLES['user_attributes']) ? $_TABLES['user_attributes'] : $_TABLES['userprefs'];
+    $users = $_TABLES['users'];
+    $sql = "SELECT COUNT(DISTINCT u.uid) AS total FROM $users u INNER JOIN $prefs p ON p.uid=u.uid"
+        . " WHERE u.uid > 1 AND u.status=3 AND u.email<>'' AND p.emailfromadmin=1"
+        . " AND NOT EXISTS (SELECT 1 FROM {$_TABLES['hello_subscriptions']} hs WHERE hs.uid=u.uid AND hs.scope='digest' AND hs.subscribed=0)";
+    if ($cursor !== null) {
+        $sql .= " AND u.uid <= " . (int) $cursor;
+    }
+    $res = DB_query($sql, 1);
+    if (!$res) {
+        return null;
+    }
+    $row = DB_fetchArray($res);
+    return (int) $row['total'];
+}
+
+/** Ensure the snapshot column also exists on installations already running 2.3.0. */
+/** Preparation progress is based on eligible recipients examined, not queued messages. */
+function HELLO_digestProgressHtml($id, $queued)
+{
+    global $_TABLES, $LANG_HELLO01;
+    $id = (int) $id;
+    $payload = json_decode((string) DB_getItem($_TABLES['hello'], 'content', "hello_id=$id"), true);
+    $cursor = isset($payload['cursor']) ? (int) $payload['cursor'] : 0;
+    $total = HELLO_digestRecipientCount();
+    $processed = HELLO_digestRecipientCount($cursor);
+    $html = '<strong>' . $LANG_HELLO01['digest_preparing'] . '</strong><br>';
+    if ($total !== null && $processed !== null && $total > 0) {
+        $percent = min(100, (int) floor(100 * $processed / $total));
+        $html .= sprintf($LANG_HELLO01['digest_progress'], $processed, $total, $percent);
+        $html .= '<progress value="' . $processed . '" max="' . $total . '" style="display:block;width:100%;max-width:260px;"></progress>';
+    }
+    return $html . '<small>' . sprintf($LANG_HELLO01['digest_prepared_count'], (int) $queued) . '</small>';
+}
+
+function HELLO_ensureDigestPreviewColumn()
+{
+    global $_TABLES;
+    static $ready = false;
+    if ($ready) {
+        return true;
+    }
+    $res = DB_query("SHOW COLUMNS FROM {$_TABLES['hello']} LIKE 'digest_preview'", 1);
+    if ($res && DB_numRows($res) > 0) {
+        $ready = true;
+    } elseif ($res) {
+        $ready = (bool) DB_query("ALTER TABLE {$_TABLES['hello']} ADD COLUMN digest_preview MEDIUMTEXT NULL", 1);
+    }
+    return $ready;
+}
+
+/** Remove tracking and active recipient-specific links from the archived sample. */
+function HELLO_safeDigestPreview($html)
+{
+    $html = preg_replace('~<img\\b[^>]*\\bsrc\\s*=\\s*["\\\'][^"\\\']*/hello/track\\.php[^"\\\']*["\\\'][^>]*>~i', '', (string) $html);
+    return preg_replace('~\\s+href\\s*=\\s*(?:"[^"]*"|\\\'[^\\\']*\\\'|[^\\s>]+)~i', '', $html);
+}
+
+/** Persist the first actual queued message before delivery removes it. */
+function HELLO_archiveDigestPreview($id)
+{
+    global $_TABLES;
+    $id = (int) $id;
+    if (!HELLO_ensureDigestPreviewColumn()) {
+        return false;
+    }
+    $res = DB_query("SELECT digest_preview FROM {$_TABLES['hello']} WHERE hello_id=$id", 1);
+    if (!$res || !DB_numRows($res)) {
+        return false;
+    }
+    $row = DB_fetchArray($res);
+    if (!empty($row['digest_preview'])) {
+        return true;
+    }
+    $sample = DB_query("SELECT content FROM {$_TABLES['hello_queue']} WHERE hello_id=$id ORDER BY uid ASC, id ASC LIMIT 1", 1);
+    if (!$sample || !DB_numRows($sample)) {
+        return true;
+    }
+    $row = DB_fetchArray($sample);
+    $html = DB_escapeString(HELLO_safeDigestPreview($row['content']));
+    return (bool) DB_query("UPDATE {$_TABLES['hello']} SET digest_preview='$html' WHERE hello_id=$id", 1);
+}
+
+/** Display a read-only email document isolated from the admin theme. */
+function HELLO_renderDigestPreview($preview)
+{
+    global $LANG_HELLO01;
+    $display = '';
+    // Isolate email styles and untrusted article HTML from the admin page.
+    // Scripts and forms stay sandboxed. Same-origin access is only needed
+    // by the parent to measure the rendered document.
+    $head = '<head><base target="_blank"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
+        . 'img-src https: http: data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"></head>';
+    $preview = str_replace('<html>', '<html>' . $head, $preview);
+    // Keep the preview usable even if an older admin stylesheet is cached.
+    $display .= '<iframe id="hello-digest-preview-frame" class="hello-digest-preview-frame" sandbox="allow-same-origin" width="100%" height="900"'
+         . ' style="display:block;width:100%;max-width:100%;height:85vh;min-height:0;'
+        . 'box-sizing:border-box;border:1px solid #aaa6;background:#f4f4f4;" title="'
+        . htmlspecialchars($LANG_HELLO01['digest_preview_title'], ENT_QUOTES, 'UTF-8')
+        . '" srcdoc="' . htmlspecialchars($preview, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
+    $display .= '<script>(function(){'
+        . 'var frame=document.getElementById("hello-digest-preview-frame");'
+        . 'if(!frame){return;}var observer;'
+        . 'function fit(){try{var doc=frame.contentDocument;'
+        . 'if(!doc||doc.URL!=="about:srcdoc"||!doc.body){return;}'
+        . 'var h=Math.ceil(doc.body.getBoundingClientRect().height)+2;'
+        . 'if(h>2&&frame.style.height!==h+"px"){frame.style.height=h+"px";}'
+        . '}catch(e){}}'
+        . 'function ready(){try{if(observer){observer.disconnect();}'
+        . 'var doc=frame.contentDocument;if(!doc||doc.URL!=="about:srcdoc"||!doc.body){return;}'
+        . 'fit();if(typeof ResizeObserver!=="undefined"){observer=new ResizeObserver(fit);'
+        . 'observer.observe(doc.body);}'
+        . 'var imgs=doc.images;for(var i=0;i<imgs.length;i++){imgs[i].addEventListener("load",fit);imgs[i].addEventListener("error",fit);}'
+        . '}catch(e){}}'
+        . 'frame.addEventListener("load",ready);window.addEventListener("resize",fit);ready();'
+        . '})();</script>';
+    return $display;
+}
+
 function HELLO_prepareDigestQueue()
 {
     global $_TABLES;
@@ -616,6 +739,9 @@ function HELLO_prepareDigestQueue()
             throw new RuntimeException('Unable to prepare approved digest');
         }
         $quantity = (int) DB_getItem($_TABLES['hello_queue'], 'COUNT(*)', "hello_id = $id");
+        if ($quantity > 0 && !HELLO_archiveDigestPreview($id)) {
+            COM_errorLog('Hello: unable to archive digest preview for campaign ' . $id);
+        }
         if ($progress['done']) {
             $summary = DB_escapeString($payload['summary']);
             DB_query("UPDATE {$_TABLES['hello']} SET status=0, quantity=$quantity, content='$summary' WHERE hello_id=$id AND status=2");
@@ -677,6 +803,7 @@ function HELLO_send_hello($manual = false) {
     $res = DB_query($sql);
     $successful_ids = array();
     $successful_campaigns = array();
+    $digest_preview_checked = array();
 
     while ($A = DB_fetchArray($res)) {
         if ($sujet != '' && $A['subject'] != $sujet) {
@@ -695,6 +822,12 @@ function HELLO_send_hello($manual = false) {
         $uid = isset($A['uid']) ? (int)$A['uid'] : 0;
         $hello_id = isset($A['hello_id']) ? (int)$A['hello_id'] : 0;
         $hash = MD5($destinataire."fFersh66");
+        if (isset($A['hello_kind']) && $A['hello_kind'] === 'digest' && !isset($digest_preview_checked[$hello_id])) {
+            $digest_preview_checked[$hello_id] = true;
+            if (!HELLO_archiveDigestPreview($hello_id)) {
+                COM_errorLog('Hello: unable to archive digest preview for campaign ' . $hello_id);
+            }
+        }
         $unsubscribe_scope = (isset($A['hello_kind']) && $A['hello_kind'] === 'digest')
             ? 'digest'
             : 'campaign';
