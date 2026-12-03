@@ -20,3 +20,7 @@
 .hello-actions input { white-space: normal; max-width: 100%; }
 
 .hello-content-link { text-decoration: underline; }
+
+.hello-digest-section + .hello-digest-section { margin-top: .9rem; }
+.hello-digest-section .hello-digest-heading { font-size: 1.1em; font-weight: bold; margin: .4rem 0 .5rem; padding: .5rem .7rem; border-left: 3px solid #2980b9; background: #8881; }
+.hello-digest-section ul { margin-top: .5rem; }

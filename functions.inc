@@ -1518,6 +1518,53 @@ function HELLO_getDigestCandidates($sources, $since, $uid = 0, &$failed_sources 
     return $items;
 }
 
+/**
+ * Localized editorial source names shared by the picker, preview and email.
+ */
+function HELLO_digestSourceLabel($source)
+{
+    global $LANG_HELLO01;
+
+    $key = 'digest_source_' . strtolower((string) $source);
+    return isset($LANG_HELLO01[$key]) ? $LANG_HELLO01[$key] : ucfirst((string) $source);
+}
+
+/**
+ * Keep the first occurrence order of sections and the order within each section.
+ */
+function HELLO_groupDigestItems($items)
+{
+    global $LANG_HELLO01;
+
+    $groups = array();
+    foreach ($items as $item) {
+        $source = (string) $item['source'];
+        $key = $source;
+        $label = HELLO_digestSourceLabel($source);
+        // Preserve the editorial distinction between albums/media and categories/documents.
+        if (in_array($source, array('mediagallery', 'documents'), true) && !empty($item['subtype'])) {
+            $subtype = strtolower((string) $item['subtype']);
+            $key .= ':' . $subtype;
+            $langKey = 'digest_subtype_' . $subtype;
+            $label .= ' — ' . (isset($LANG_HELLO01[$langKey]) ? $LANG_HELLO01[$langKey] : ucfirst($subtype));
+        }
+        if (!isset($groups[$key])) {
+            $groups[$key] = array('label' => $label, 'items' => array());
+        }
+        $groups[$key]['items'][] = $item;
+    }
+
+    return $groups;
+}
+
+/** Email-safe section heading, using inline styles for mail clients. */
+function HELLO_digestEmailSectionHeading($label)
+{
+    return '<h2 style="margin:24px 0 0; padding:10px 14px; background-color:#edf2f6; '
+        . 'border-left:4px solid #2980b9; color:#2c3e50; font-size:18px; line-height:1.4;">'
+        . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</h2>';
+}
+
 function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
 {
     global $_CONF, $_TABLES, $LANG04, $LANG08, $LANG24, $LANG_HELLO01, $_USER;
@@ -1790,6 +1837,10 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
                 . '</p>';
         }
   
+        if ($nsrows > 0) {
+            $mailtext .= HELLO_digestEmailSectionHeading(HELLO_digestSourceLabel('stories'));
+        }
+
         //For each story
 		for( $y = 0; $y < $nsrows; $y++ )
         {
@@ -1803,8 +1854,8 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
 
             // Keep exactly one promotional link per article in digests.
             // The title is plain text; only the final read-article CTA links.
-            $mailtext .= '<h2 style="margin: 0 0 5px 0; font-size: 20px;">'
-                . HELLO_undoSpecialChars(stripslashes($S['title'])) . '</h2>';
+            $mailtext .= '<h3 style="margin: 0 0 5px 0; font-size: 18px;">'
+                . HELLO_undoSpecialChars(stripslashes($S['title'])) . '</h3>';
 			
 			// date & author
 			$storyauthor = '';
@@ -1853,34 +1904,35 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
             $mailtext .= '</div>';
         }
         
-        foreach ($extra_items as $item) {
-            $mailtext .= '<div style="border-bottom:1px solid #eeeeee; padding:20px 0;">';
-            $mailtext .= '<div style="font-size:11px; color:#7f8c8d; text-transform:uppercase;">'
-                . htmlspecialchars($item['source_label'], ENT_QUOTES, 'UTF-8') . '</div>';
-            $mailtext .= '<h2 style="margin:5px 0 8px 0; font-size:20px;">'
-                . htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') . '</h2>';
-            if (!empty($item['image'])) {
-                $mailtext .= '<div style="margin:12px 0 14px 0;">'
-                    . '<img src="' . htmlspecialchars($item['image'], ENT_QUOTES, 'UTF-8')
-                    . '" alt="" style="display:block; max-width:100%; height:auto; border:0;" />'
-                    . '</div>';
-            }
-            if ($item['date'] !== '') {
-                $mailtext .= '<p style="margin:0 0 12px 0; font-size:12px; color:#7f8c8d;">'
-                    . htmlspecialchars($item['date'], ENT_QUOTES, 'UTF-8') . '</p>';
-            }
-            if ($item['excerpt'] !== '') {
-                $excerpt = trim(strip_tags($item['excerpt']));
-                if (strlen($excerpt) > 450) {
-                    $excerpt = substr($excerpt, 0, 447) . '...';
+        foreach (HELLO_groupDigestItems($extra_items) as $group) {
+            $mailtext .= HELLO_digestEmailSectionHeading($group['label']);
+            foreach ($group['items'] as $item) {
+                $mailtext .= '<div style="border-bottom:1px solid #eeeeee; padding:20px 0;">';
+                $mailtext .= '<h3 style="margin:5px 0 8px 0; font-size:18px;">'
+                    . htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') . '</h3>';
+                if (!empty($item['image'])) {
+                    $mailtext .= '<div style="margin:12px 0 14px 0;">'
+                        . '<img src="' . htmlspecialchars($item['image'], ENT_QUOTES, 'UTF-8')
+                        . '" alt="" style="display:block; max-width:100%; height:auto; border:0;" />'
+                        . '</div>';
                 }
-                $mailtext .= '<p style="font-size:14px; margin-bottom:15px;">'
-                    . nl2br(htmlspecialchars($excerpt, ENT_QUOTES, 'UTF-8')) . '</p>';
+                if ($item['date'] !== '') {
+                    $mailtext .= '<p style="margin:0 0 12px 0; font-size:12px; color:#7f8c8d;">'
+                        . htmlspecialchars($item['date'], ENT_QUOTES, 'UTF-8') . '</p>';
+                }
+                if ($item['excerpt'] !== '') {
+                    $excerpt = trim(strip_tags($item['excerpt']));
+                    if (strlen($excerpt) > 450) {
+                        $excerpt = substr($excerpt, 0, 447) . '...';
+                    }
+                    $mailtext .= '<p style="font-size:14px; margin-bottom:15px;">'
+                        . nl2br(htmlspecialchars($excerpt, ENT_QUOTES, 'UTF-8')) . '</p>';
+                }
+                $mailtext .= '<div><a href="' . htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8')
+                    . '" style="display:inline-block; padding:8px 15px; background-color:#2980b9; color:#ffffff; text-decoration:none; border-radius:4px; font-size:13px;">'
+                    . htmlspecialchars($LANG_HELLO01['read_content'], ENT_QUOTES, 'UTF-8') . '</a></div>';
+                $mailtext .= '</div>';
             }
-            $mailtext .= '<div><a href="' . htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8')
-                . '" style="display:inline-block; padding:8px 15px; background-color:#2980b9; color:#ffffff; text-decoration:none; border-radius:4px; font-size:13px;">'
-                . htmlspecialchars($LANG_HELLO01['read_content'], ENT_QUOTES, 'UTF-8') . '</a></div>';
-            $mailtext .= '</div>';
         }
 
         $mailtext .= '</div>'; // Close body padding div

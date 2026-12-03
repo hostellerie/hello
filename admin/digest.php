@@ -194,12 +194,7 @@ function HELLO_send_digest()
     $available_sources = HELLO_getAvailableDigestSources();
     $display .= '<div class="hello-sources">';
     foreach ($available_sources as $source_id => $source_label) {
-        $label = $source_label;
-        if ($source_id === 'stories') {
-            $label = $LANG_HELLO01['digest_source_stories'];
-        } elseif ($source_id === 'staticpages') {
-            $label = $LANG_HELLO01['digest_source_staticpages'];
-        }
+        $label = HELLO_digestSourceLabel($source_id);
         $display .= '<label><input type="checkbox" name="digest_source[]" value="'
             . htmlspecialchars($source_id, ENT_QUOTES, 'UTF-8') . '"'
             . (in_array($source_id, $sources, true) ? ' checked' : '') . ' /> '
@@ -223,24 +218,30 @@ function HELLO_send_digest()
     } else {
         $display .= '<div class="hello-candidates">';
         $auto_selected = 0;
-        foreach ($stories as $story) {
-            $item_key = (string) $story['source'] . ':' . (string) $story['id'];
-            $checked = '';
-            if (empty($_POST)) {
-                if ($auto_selected < $digest_item_limit) {
+        foreach (HELLO_groupDigestItems($stories) as $group) {
+            $display .= '<div class="hello-digest-section"><h4 class="hello-digest-heading">'
+                . htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8') . '</h4>';
+            foreach ($group['items'] as $story) {
+                $item_key = (string) $story['source'] . ':' . (string) $story['id'];
+                $checked = '';
+                if (empty($_POST)) {
+                    if ($auto_selected < $digest_item_limit) {
+                        $checked = ' checked';
+                        $auto_selected++;
+                    }
+                } elseif (in_array($item_key, $selected, true)) {
                     $checked = ' checked';
-                    $auto_selected++;
                 }
-            } elseif (in_array($item_key, $selected, true)) {
-                $checked = ' checked';
+                $display .= '<div class="hello-candidate">';
+                $display .= '<input class="hello-digest-item" type="checkbox" name="digest_item[]" value="'
+                    . htmlspecialchars($item_key, ENT_QUOTES, 'UTF-8') . '" aria-label="'
+                    . htmlspecialchars($story['title'], ENT_QUOTES, 'UTF-8') . '"' . $checked . ' /> ';
+                $display .= '<strong>' . HELLO_digestContentLink($story) . '</strong>';
+                if ($story['date'] !== '') {
+                    $display .= ' <small>(' . htmlspecialchars($story['date'], ENT_QUOTES, 'UTF-8') . ')</small>';
+                }
+                $display .= '</div>';
             }
-            $display .= '<div class="hello-candidate">';
-            $display .= '<input class="hello-digest-item" type="checkbox" name="digest_item[]" value="'
-                . htmlspecialchars($item_key, ENT_QUOTES, 'UTF-8') . '" aria-label="'
-                . htmlspecialchars($story['title'], ENT_QUOTES, 'UTF-8') . '"' . $checked . ' /> ';
-            $display .= '<strong>' . HELLO_digestContentLink($story) . '</strong>';
-            $display .= ' <small>(' . htmlspecialchars($story['source_label'], ENT_QUOTES, 'UTF-8')
-                . ' — ' . htmlspecialchars($story['date'], ENT_QUOTES, 'UTF-8') . ')</small>';
             $display .= '</div>';
         }
         $display .= '</div>';
@@ -295,22 +296,26 @@ function HELLO_send_digest()
         if ($intro !== '') {
             $display .= '<p>' . nl2br(htmlspecialchars($intro, ENT_QUOTES, 'UTF-8')) . '</p>';
         }
-        $display .= '<ul>';
+        $preview_items = array();
         foreach ($stories as $story) {
             if (in_array((string) $story['source'] . ':' . (string) $story['id'], $selected, true)) {
+                $preview_items[] = $story;
+            }
+        }
+        foreach (HELLO_groupDigestItems($preview_items) as $group) {
+            $display .= '<div class="hello-digest-section"><h5 class="hello-digest-heading">'
+                . htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8') . '</h5><ul>';
+            foreach ($group['items'] as $story) {
                 $display .= '<li style="margin-bottom:12px;">';
                 if (!empty($story['image'])) {
                     $display .= '<img src="' . htmlspecialchars($story['image'], ENT_QUOTES, 'UTF-8')
                         . '" alt="" style="max-width:140px; height:auto; display:block; margin:0 0 6px 0;" />';
                 }
-                $display .= '<strong>' . HELLO_digestContentLink($story) . '</strong>';
-                if (!empty($story['source_label'])) {
-                    $display .= ' <small>(' . htmlspecialchars($story['source_label'], ENT_QUOTES, 'UTF-8') . ')</small>';
-                }
-                $display .= '</li>';
+                $display .= '<strong>' . HELLO_digestContentLink($story) . '</strong></li>';
             }
+            $display .= '</ul></div>';
         }
-        $display .= '</ul></div>';
+        $display .= '</div>';
     }
 
     return $display;
