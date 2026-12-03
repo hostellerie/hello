@@ -290,30 +290,21 @@ function HELLO_send_digest()
 
     if (isset($_POST['previewit']) && $valid_action && !empty($selected)
         && count($selected) <= $digest_item_limit) {
-        $display .= '<div style="max-width:900px; margin-top:20px; padding:18px; border:1px solid #bbb; background:#fafafa;">';
+        $display .= '<div class="hello-digest-preview">';
         $display .= '<h4>' . $LANG_HELLO01['digest_preview_title'] . '</h4>';
         $display .= '<p><strong>' . htmlspecialchars($subject, ENT_QUOTES, 'UTF-8') . '</strong></p>';
-        if ($intro !== '') {
-            $display .= '<p>' . nl2br(htmlspecialchars($intro, ENT_QUOTES, 'UTF-8')) . '</p>';
-        }
-        $preview_items = array();
-        foreach ($stories as $story) {
-            if (in_array((string) $story['source'] . ':' . (string) $story['id'], $selected, true)) {
-                $preview_items[] = $story;
-            }
-        }
-        foreach (HELLO_groupDigestItems($preview_items) as $group) {
-            $display .= '<div class="hello-digest-section"><h5 class="hello-digest-heading">'
-                . htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8') . '</h5><ul>';
-            foreach ($group['items'] as $story) {
-                $display .= '<li style="margin-bottom:12px;">';
-                if (!empty($story['image'])) {
-                    $display .= '<img src="' . htmlspecialchars($story['image'], ENT_QUOTES, 'UTF-8')
-                        . '" alt="" style="max-width:140px; height:auto; display:block; margin:0 0 6px 0;" />';
-                }
-                $display .= '<strong>' . HELLO_digestContentLink($story) . '</strong></li>';
-            }
-            $display .= '</ul></div>';
+        $preview = HELLO_emailUserTopics(true, false, $options, true);
+        if ($preview === '') {
+            $display .= '<p>' . $LANG_HELLO01['no_stories'] . '</p>';
+        } else {
+            // Isolate email styles and untrusted article HTML from the admin page.
+            // No scripts, forms, same-origin access, or tracking endpoints.
+            $head = '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
+                . 'img-src https: http: data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"></head>';
+            $preview = str_replace('<html>', '<html>' . $head, $preview);
+            $display .= '<iframe class="hello-digest-preview-frame" sandbox="" title="'
+                . htmlspecialchars($LANG_HELLO01['digest_preview_title'], ENT_QUOTES, 'UTF-8')
+                . '" srcdoc="' . htmlspecialchars($preview, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
         }
         $display .= '</div>';
     }

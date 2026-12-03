@@ -7,6 +7,32 @@ $_CONF = array('path' => $root . '/', 'language' => 'english');
 $_TABLES = array();
 $_DB_table_prefix = 'test_';
 $_HE_CONF = array('max_email' => 1);
+// Read-only database doubles: any campaign/queue/statistics mutation fails the test.
+function DB_query($sql)
+{
+    if (stripos(trim($sql), 'SELECT ') !== 0) {
+        throw new RuntimeException('Preview attempted a database write: ' . $sql);
+    }
+    if (strpos($sql, 'FROM preview_users') !== false) {
+        $rows = array(array('uuid' => 2, 'username' => 'Admin', 'fullname' => 'Admin', 'email' => 'admin@example.org', 'etids' => ''));
+    } elseif (strpos($sql, 'FROM preview_topics') !== false) {
+        $rows = array(array('tid' => 'news'));
+    } elseif (strpos($sql, 'FROM preview_stories') !== false) {
+        $rows = strpos($sql, 'AND 1=0') !== false ? array() : array(array(
+            'sid' => 'one', 'uid' => 2, 'day' => '2026-12-01 12:00:00', 'title' => 'Preview title',
+            'introtext' => '<p>Preview excerpt</p><img src="/images/test.jpg">',
+            'bodytext' => '', 'postmode' => 'html',
+        ));
+    } else {
+        throw new RuntimeException('Unexpected query: ' . $sql);
+    }
+    return (object) array('rows' => $rows, 'index' => 0);
+}
+function DB_numRows($result) { return count($result->rows); }
+function DB_fetchArray($result) { return $result->rows[$result->index++]; }
+function DB_escapeString($value) { return addslashes($value); }
+function COM_getPermSQL($where, $uid, $access = 2, $alias = '') { return ''; }
+
 try {
     require dirname(__DIR__) . '/functions.inc';
     $items = array(
@@ -34,7 +60,41 @@ try {
     if (strpos($heading, '<h2 ') !== 0 || strpos($heading, '&lt;Forum&gt;</h2>') === false) {
         throw new RuntimeException('Invalid email section heading.');
     }
-    echo "Digest section tests passed.\n";
+    $_CONF = array_merge($_CONF, array(
+        'site_name' => 'Preview site', 'site_url' => 'https://example.org',
+        'site_mail' => 'admin@example.org', 'noreply_mail' => 'noreply@example.org',
+        'date' => '%Y-%m-%d', 'shortdate' => '%Y-%m-%d',
+        'contributedbyline' => 0, 'emailstorieslength' => 1,
+    ));
+    $_TABLES = array_merge($_TABLES, array(
+        'users' => 'preview_users', 'stories' => 'preview_stories',
+        'topics' => 'preview_topics', 'topic_assignments' => 'preview_topic_assignments',
+    ));
+    $_USER = array('uid' => 2);
+    $_PLUGINS = array();
+    $LANG08 = array(30 => 'Digest');
+    $options = array(
+        'since' => '2026-12-01 00:00:00', 'subject' => 'Preview subject',
+        'intro' => 'Preview introduction', 'sources' => array('stories'),
+        'selected_items' => array('stories:one'),
+    );
+    $preview = HELLO_emailUserTopics(true, false, $options, true);
+    foreach (array('Preview site', 'Preview introduction', 'Articles</h2>', 'Preview title',
+        'Preview excerpt', 'https://example.org/images/test.jpg', 'article.php?story=one') as $expected) {
+        if (strpos($preview, $expected) === false) {
+            throw new RuntimeException('Missing preview content: ' . $expected);
+        }
+    }
+    foreach (array('/hello/track.php', '/hello/click.php', '/hello/unsubscribe.php') as $blocked) {
+        if (strpos($preview, $blocked) !== false) {
+            throw new RuntimeException('Preview contains a live tracking or unsubscribe endpoint.');
+        }
+    }
+    $options['selected_items'] = array('forum:one');
+    if (HELLO_emailUserTopics(true, false, $options, true) !== '') {
+        throw new RuntimeException('Plugin-only selection unexpectedly includes articles.');
+    }
+    echo "Digest section and read-only preview tests passed.\n";
 } finally {
     unlink($root . '/plugins/hello');
     rmdir($root . '/plugins');

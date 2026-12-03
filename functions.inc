@@ -1565,7 +1565,7 @@ function HELLO_digestEmailSectionHeading($label)
         . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</h2>';
 }
 
-function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
+function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(), $preview_mode=false)
 {
     global $_CONF, $_TABLES, $LANG04, $LANG08, $LANG24, $LANG_HELLO01, $_USER;
 
@@ -1611,7 +1611,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
         $selected_sids = array_values(array_unique($selected_sids));
     }
     
-    if ($test_mode) {
+    if ($test_mode && !$preview_mode) {
         $subject = '[TEST] ' . $subject;
         HELLO_resetTestTracking((int) $_USER['uid'], 'digest');
     }
@@ -1623,8 +1623,8 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
     $failures = 0;
  
     // Get users who want stories emailed to them and are subscribed
-    if ($test_mode) {
-        // In test mode, send only to the currently logged-in user
+    if ($test_mode || $preview_mode) {
+        // Test and preview use the currently logged-in user
         $usersql = "SELECT DISTINCT uid AS uuid, username, fullname, email, '' AS etids FROM {$_TABLES['users']} WHERE uid = {$_USER['uid']}";
     } else {
         $prefs_table = isset($_TABLES['user_attributes']) ? $_TABLES['user_attributes'] : $_TABLES['userprefs'];
@@ -1673,7 +1673,10 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
         $selected_sids = array_values(array_unique($selected_sids));
     }
 
-    if (!empty($selected_sids)) {
+    if (!empty($selected_items) && empty($selected_sids)) {
+        // An explicit selection containing only plugin items must not add articles.
+        $selected_filter = ' AND 1=0';
+    } elseif (!empty($selected_sids)) {
         $safe_sids = array();
         foreach ($selected_sids as $sid) {
             $safe_sids[] = "'" . DB_escapeString($sid) . "'";
@@ -1702,7 +1705,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
     }
     $content = addslashes($content_summary);
 	
-	if (!$test_mode) {
+	if (!$test_mode && !$preview_mode) {
 	    $sql_ajout_hello = "INSERT INTO {$_TABLES['hello']} (subject, creation, email_group, quantity, content, kind) VALUES ('$subject', '$creation', '$email_group', '$quantity','$content','digest')";
 	    DB_query ($sql_ajout_hello);
 	    $new_hello_id = DB_insertId();
@@ -1720,7 +1723,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
         $U = DB_fetchArray( $users );
 		
 		//No email for this user
-		if ($U['email'] == '') {
+		if (!$preview_mode && $U['email'] == '') {
 		    $failures = $failures + 1;
 			continue;
 		}
@@ -1854,7 +1857,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
 
             // Keep exactly one promotional link per article in digests.
             // The title is plain text; only the final read-article CTA links.
-            $mailtext .= '<h3 style="margin: 0 0 5px 0; font-size: 18px;">'
+            $mailtext .= '<h3 style="margin: 0 0 5px 0; font-size: 20px;">'
                 . HELLO_undoSpecialChars(stripslashes($S['title'])) . '</h3>';
 			
 			// date & author
@@ -1908,7 +1911,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
             $mailtext .= HELLO_digestEmailSectionHeading($group['label']);
             foreach ($group['items'] as $item) {
                 $mailtext .= '<div style="border-bottom:1px solid #eeeeee; padding:20px 0;">';
-                $mailtext .= '<h3 style="margin:5px 0 8px 0; font-size:18px;">'
+                $mailtext .= '<h3 style="margin:5px 0 8px 0; font-size:20px;">'
                     . htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8') . '</h3>';
                 if (!empty($item['image'])) {
                     $mailtext .= '<div style="margin:12px 0 14px 0;">'
@@ -1949,7 +1952,13 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
         $explication = '<div style="background-color:#f9f9f9; padding:20px; text-align:center; font-size:12px; color:#95a5a6; border-top:1px solid #eeeeee;">';
         $explication .= sprintf($LANG_HELLO01['why_email'], $_CONF['site_name']);
 
-        if ($test_mode) {
+        if ($preview_mode) {
+            // Match the normal email footer visually, without an unsubscribe capability.
+            $explication .= ' &bull; ';
+            $maillink = '<a style="color: #777; text-decoration: underline;">'
+                . $LANG_HELLO01['unsubscribe'] . '</a></div></div></div></body></html>';
+            return HELLO_prepareHtmlForEmail($mailtext . $explication . $maillink);
+        } elseif ($test_mode) {
             // Provide a safe, active unsubscribe simulation for administrators.
             // test=1 is handled end-to-end by unsubscribe.php and never writes
             // subscriber preferences or unsubscribe statistics.
@@ -1974,7 +1983,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
         }
         $uid = (int) $U['uuid'];
         
-        if (!$test_mode) {
+        if (!$test_mode && !$preview_mode) {
 		    //Record in the hello queue
 		    $mailtext = addslashes($mailtext . $explication . $maillink . $tracking_pixel);
             
@@ -2005,6 +2014,10 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
         }
     }
 	
+    if ($preview_mode) {
+        return '';
+    }
+
 	$retval = '';
 	
 	if ($successes >= 0) {
@@ -2026,7 +2039,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array())
 	    $retval .= sprintf($LANG_HELLO01['send_failures'], $failures);
 	}
 	
-	if (!$test_mode) {
+	if (!$test_mode && !$preview_mode) {
         DB_query(
             "UPDATE {$_TABLES['hello']} SET quantity = '$successes' "
             . "WHERE hello_id = '$new_hello_id'"
