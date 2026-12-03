@@ -19,5 +19,4 @@
 .hello-candidate:last-child { border-bottom: 0; }
 .hello-actions input { white-space: normal; max-width: 100%; }
 
-.hello-candidate > label { display: inline; }
-.hello-content-link { display: inline-block; margin-inline-start: .5em; font-size: .9em; text-decoration: underline; }
+.hello-content-link { text-decoration: underline; }

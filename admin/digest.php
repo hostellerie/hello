@@ -60,22 +60,18 @@ if (!SEC_hasRights('user.mail')) {
 /** Link to a provider's public item without changing the digest selection. */
 function HELLO_digestContentLink($item)
 {
-    global $LANG_HELLO01;
+    $title = htmlspecialchars((string) $item['title'], ENT_QUOTES, 'UTF-8');
 
     $url = isset($item['url']) ? trim(html_entity_decode((string) $item['url'], ENT_QUOTES, 'UTF-8')) : '';
     $parts = parse_url($url);
     if (!is_array($parts) || empty($parts['host']) || empty($parts['scheme'])
         || !in_array(strtolower($parts['scheme']), array('http', 'https'), true)
         || preg_match('/[\x00-\x20\x7f]/', $url)) {
-        return '';
+        return $title;
     }
 
-    $label = $LANG_HELLO01['digest_open_content'];
-    $accessible = $label . ': ' . (isset($item['title']) ? $item['title'] : '');
-    return ' <a class="hello-content-link" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8')
-        . '" target="_blank" rel="noopener noreferrer" aria-label="'
-        . htmlspecialchars($accessible, ENT_QUOTES, 'UTF-8') . '">'
-        . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
+    return '<a class="hello-content-link" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8')
+        . '" target="_blank" rel="noopener noreferrer">' . $title . '</a>';
 }
 
 function HELLO_send_digest()
@@ -238,13 +234,14 @@ function HELLO_send_digest()
             } elseif (in_array($item_key, $selected, true)) {
                 $checked = ' checked';
             }
-            $display .= '<div class="hello-candidate"><label>';
+            $display .= '<div class="hello-candidate">';
             $display .= '<input class="hello-digest-item" type="checkbox" name="digest_item[]" value="'
-                . htmlspecialchars($item_key, ENT_QUOTES, 'UTF-8') . '"' . $checked . ' /> ';
-            $display .= '<strong>' . htmlspecialchars($story['title'], ENT_QUOTES, 'UTF-8') . '</strong>';
+                . htmlspecialchars($item_key, ENT_QUOTES, 'UTF-8') . '" aria-label="'
+                . htmlspecialchars($story['title'], ENT_QUOTES, 'UTF-8') . '"' . $checked . ' /> ';
+            $display .= '<strong>' . HELLO_digestContentLink($story) . '</strong>';
             $display .= ' <small>(' . htmlspecialchars($story['source_label'], ENT_QUOTES, 'UTF-8')
                 . ' — ' . htmlspecialchars($story['date'], ENT_QUOTES, 'UTF-8') . ')</small>';
-            $display .= '</label>' . HELLO_digestContentLink($story) . '</div>';
+            $display .= '</div>';
         }
         $display .= '</div>';
 
@@ -306,11 +303,11 @@ function HELLO_send_digest()
                     $display .= '<img src="' . htmlspecialchars($story['image'], ENT_QUOTES, 'UTF-8')
                         . '" alt="" style="max-width:140px; height:auto; display:block; margin:0 0 6px 0;" />';
                 }
-                $display .= '<strong>' . htmlspecialchars($story['title'], ENT_QUOTES, 'UTF-8') . '</strong>';
+                $display .= '<strong>' . HELLO_digestContentLink($story) . '</strong>';
                 if (!empty($story['source_label'])) {
                     $display .= ' <small>(' . htmlspecialchars($story['source_label'], ENT_QUOTES, 'UTF-8') . ')</small>';
                 }
-                $display .= HELLO_digestContentLink($story) . '</li>';
+                $display .= '</li>';
             }
         }
         $display .= '</ul></div>';
