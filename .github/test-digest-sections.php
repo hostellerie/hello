@@ -51,6 +51,18 @@ function DB_query($sql)
     }
     return (object) array('rows' => $rows, 'index' => 0);
 }
+function plugin_getiteminfo_videos($id, $what, $uid = 0, $options = array())
+{
+    return array();
+}
+function PLG_getItemInfo($plugin, $id, $what, $uid = 0, $options = array())
+{
+    if ($plugin !== 'videos' || $id === '*') {
+        throw new RuntimeException('Selected video must not query a collection.');
+    }
+    $GLOBALS['video_lookup_uid'] = $uid;
+    return $GLOBALS['video_lookup_record'];
+}
 function DB_numRows($result) { return count($result->rows); }
 function DB_fetchArray($result) { return $result->rows[$result->index++]; }
 function DB_getItem($table, $column, $where) {
@@ -97,6 +109,19 @@ try {
         throw new RuntimeException('Completed digest was not recorded.');
     }
     $GLOBALS['allow_digest_write'] = false;
+    $_PLUGINS = array('videos');
+    $GLOBALS['video_lookup_record'] = array('id' => 'abcdefghijk', 'title' => 'Selected video',
+        'url' => 'https://example.org/videos/watch.php?v=abcdefghijk', 'date-modified' => '2026-12-02 09:00:00',
+        'subtype' => 'video', 'image' => 'https://example.org/video.jpg', 'excerpt' => 'Description');
+    $video = HELLO_getSelectedVideoDigestItem('abcdefghijk', '2026-12-01 00:00:00', 42);
+    if ($video === null || $video['excerpt'] !== 'Description' || $GLOBALS['video_lookup_uid'] !== 42) {
+        throw new RuntimeException('Selected video lookup failed.');
+    }
+    $GLOBALS['video_lookup_record'] = array();
+    if (HELLO_getSelectedVideoDigestItem('abcdefghijk', '2026-12-01 00:00:00', 42) !== null) {
+        throw new RuntimeException('Unavailable video was included.');
+    }
+    $_PLUGINS = array();
     $items = array(
         array('source' => 'forum', 'id' => '1'),
         array('source' => 'maps', 'id' => '2'),

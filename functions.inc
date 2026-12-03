@@ -1498,6 +1498,52 @@ function HELLO_getStaticPageDigestDescription($id, $uid = 0)
  * Collection discovery stays metadata-oriented. Detailed description/image
  * values are resolved only after selection and for the target recipient.
  */
+/** Resolve an already selected video directly, without rebuilding the discovery catalogue. */
+function HELLO_getSelectedVideoDigestItem($id, $since, $uid)
+{
+    global $_PLUGINS;
+
+    if (!in_array('videos', $_PLUGINS, true) || !function_exists('plugin_getiteminfo_videos')
+        || !preg_match('/^[A-Za-z0-9_-]{11}$/D', (string) $id)) {
+        return null;
+    }
+
+    // Videos' single-item contract checks its cached record and moderation state.
+    // Preserve the recipient UID for the provider's access checks.
+    $fields = 'id,title,url,date-created,date-modified,type,subtype,image,excerpt';
+    $item = PLG_getItemInfo('videos', $id, $fields, (int) $uid);
+    if (!is_array($item)) {
+        return null;
+    }
+    // Geeklog providers may return an ordered tuple or associative fields.
+    if (array_values($item) === $item) {
+        $keys = explode(',', $fields);
+        if (count($item) !== count($keys)) {
+            return null;
+        }
+        $item = array_combine($keys, $item);
+    }
+    if (empty($item['id']) || (string) $item['id'] !== (string) $id
+        || empty($item['title']) || empty($item['url'])
+        || (isset($item['subtype']) && $item['subtype'] !== 'video')) {
+        return null;
+    }
+    $date = !empty($item['date-modified']) ? $item['date-modified']
+        : (isset($item['date-created']) ? $item['date-created'] : '');
+    $ts = is_numeric($date) ? (int) $date : strtotime((string) $date);
+    if ($ts > 0 && $ts < strtotime($since)) {
+        return null;
+    }
+    return array(
+        'source' => 'videos', 'id' => (string) $id, 'type' => 'videos', 'subtype' => 'video',
+        'title' => (string) $item['title'], 'url' => (string) $item['url'],
+        'date' => $ts > 0 ? date('Y-m-d H:i:s', $ts) : '',
+        'excerpt' => isset($item['excerpt']) ? (string) $item['excerpt'] : '',
+        'image' => isset($item['image']) ? (string) $item['image'] : '',
+        'source_label' => HELLO_digestSourceLabel('videos'),
+    );
+}
+
 function HELLO_getPluginDigestDetail($plugin, $id, $uid = 0)
 {
     global $_PLUGINS;
@@ -1952,6 +1998,13 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
                     continue;
                 }
                 list($selected_source, $selected_id) = explode(':', $selected_key, 2);
+                if ($selected_source === 'videos') {
+                    $candidate = HELLO_getSelectedVideoDigestItem($selected_id, $lastrun, (int) $U['uuid']);
+                    if ($candidate !== null) {
+                        $extra_items[] = $candidate;
+                    }
+                    continue;
+                }
                 if (!isset($source_candidates[$selected_source])) {
                     $source_candidates[$selected_source] = HELLO_getPluginDigestCandidates(
                         $selected_source, $lastrun, (int) $U['uuid']
