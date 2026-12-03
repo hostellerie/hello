@@ -302,7 +302,10 @@ function HELLO_send_digest()
             $head = '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
                 . 'img-src https: http: data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"></head>';
             $preview = str_replace('<html>', '<html>' . $head, $preview);
-            $display .= '<iframe class="hello-digest-preview-frame" sandbox="" title="'
+            // Keep the preview usable even if an older admin stylesheet is cached.
+            $display .= '<iframe class="hello-digest-preview-frame" sandbox="" width="100%" height="900"'
+                . ' style="display:block;width:100%;max-width:100%;height:85vh;min-height:420px;'
+                . 'box-sizing:border-box;border:1px solid #aaa6;background:#f4f4f4;" title="'
                 . htmlspecialchars($LANG_HELLO01['digest_preview_title'], ENT_QUOTES, 'UTF-8')
                 . '" srcdoc="' . htmlspecialchars($preview, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
         }
