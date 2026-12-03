@@ -1864,6 +1864,43 @@ function HELLO_digestEmailSectionHeading($label)
 }
 
 /** Render MediaGallery independently of the editorial article layout. */
+/** Convert provider excerpts to readable plain text before HTML escaping. */
+function HELLO_digestPlainExcerpt($text, $source)
+{
+    $text = (string) $text;
+    $text = preg_replace('~<br\s*/?>|</(?:p|div|li|h[1-6])>~i', "\n", $text);
+    $text = html_entity_decode(strip_tags($text), ENT_QUOTES, 'UTF-8');
+    if ($source === 'documents') {
+        // Keep link labels and image descriptions, not Markdown destinations.
+        $text = preg_replace('~!?\[([^\]\n]*)\]\([^\n)]*\)~u', '$1', $text);
+        $text = preg_replace('~^\s{0,3}(?:#{1,6}\s+|>\s*|[-+*]\s+)~m', '', $text);
+        $text = str_replace(array('**', '__', '~~', '`'), '', $text);
+        $text = preg_replace('~(?<!\w)([*_])([^\n]+?)\1(?!\w)~u', '$2', $text);
+    } elseif ($source === 'forum') {
+        $text = preg_replace('~\[(?:/?(?:p|list|ol|ul|li|br|quote))(?:=[^\]]*)?\]~i', "\n", $text);
+        $text = str_replace('[*]', "\n• ", $text);
+        $text = preg_replace('~\[/?(?:b|i|u|s|strike|url|email|size|color|font|code|img|center|left|right|spoiler)(?:=[^\]]*)?\]~i', '', $text);
+        // Providers may truncate the excerpt in the middle of a BBCode tag.
+        $text = preg_replace('~\[/?(?:b|i|u|s|p|list|url|quote|color|size)(?:=[^\]]*)?$~i', '', $text);
+    }
+    $text = preg_replace('~[ \t]+~u', ' ', $text);
+    $text = preg_replace('~ *\n(?:[ \t]*\n)* *~u', "\n", $text);
+    return trim($text);
+}
+
+/** Limit excerpts without splitting a UTF-8 character. */
+function HELLO_limitDigestExcerpt($text, $limit = 450)
+{
+    if (function_exists('mb_strlen') && function_exists('mb_substr')) {
+        return mb_strlen($text, 'UTF-8') > $limit
+            ? rtrim(mb_substr($text, 0, $limit - 3, 'UTF-8')) . '...' : $text;
+    }
+    if (preg_match_all('/./us', $text, $characters) > $limit) {
+        return rtrim(implode('', array_slice($characters[0], 0, $limit - 3))) . '...';
+    }
+    return $text;
+}
+
 function HELLO_digestGalleryGrid($items)
 {
     global $LANG_HELLO01;
@@ -2327,10 +2364,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
                         . htmlspecialchars($item['date'], ENT_QUOTES, 'UTF-8') . '</p>';
                 }
                 if ($item['excerpt'] !== '') {
-                    $excerpt = trim(strip_tags($item['excerpt']));
-                    if (strlen($excerpt) > 450) {
-                        $excerpt = substr($excerpt, 0, 447) . '...';
-                    }
+                    $excerpt = HELLO_limitDigestExcerpt(HELLO_digestPlainExcerpt($item['excerpt'], $item['source']));
                     $mailtext .= '<p style="font-size:14px; margin-bottom:15px;">'
                         . nl2br(htmlspecialchars($excerpt, ENT_QUOTES, 'UTF-8')) . '</p>';
                 }

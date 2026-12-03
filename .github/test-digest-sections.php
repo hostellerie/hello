@@ -134,6 +134,17 @@ try {
     if (strpos(HELLO_renderDigestPreview($safe), 'sandbox="allow-same-origin"') === false) {
         throw new RuntimeException('Digest snapshot must use the isolated preview renderer.');
     }
+    $markdown = HELLO_digestPlainExcerpt('La taille : **framboisiers non remontants**, [guide](https://example.org) et **framboisiers remontants**.', 'documents');
+    if ($markdown !== 'La taille : framboisiers non remontants, guide et framboisiers remontants.') {
+        throw new RuntimeException('Markdown excerpt not cleaned: ' . $markdown);
+    }
+    $bbcode = HELLO_digestPlainExcerpt('Texte.[p][/p][p]Parmi les nouveautés :[/p][list][*][b]Media Gallery[/b] modernisée.[*][b]Le forum[/b] amélioré.[/list]', 'forum');
+    if (strpos($bbcode, '[') !== false || strpos($bbcode, 'Media Gallery') === false || substr_count($bbcode, '•') !== 2) {
+        throw new RuntimeException('Forum excerpt not cleaned: ' . $bbcode);
+    }
+    if (HELLO_limitDigestExcerpt(str_repeat('é', 451)) !== str_repeat('é', 447) . '...') {
+        throw new RuntimeException('UTF-8 excerpt truncation failed.');
+    }
     $items = array(
         array('source' => 'forum', 'id' => '1'),
         array('source' => 'maps', 'id' => '2'),
