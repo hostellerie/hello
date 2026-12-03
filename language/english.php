@@ -223,6 +223,7 @@ $LANG_HELLO01 = array(
     'digest_intro_email'      => 'Hello %s. Here is the latest content published on %s.',
     'digest_intro'            => 'Prepare an editorial digest here. Choose the start date, subject, introduction and content to include. When provided, the introduction replaces the generic email greeting. No live email is sent until you explicitly queue the digest.',
     'digest_last_sent'        => 'Last Digest sent:',
+    'digest_last_historical' => 'Last completed historical digest (campaign creation date):',
     'never'                   => '(never)',
     'no_stories'              => '<b>No candidate content found.</b>',
     'num_stories'             => '<b>%d</b> stories will be sent',
@@ -246,7 +247,7 @@ $LANG_HELLO01 = array(
     'success'                 => 'Daily Digest settings for user <b>%s</b> have been reset.',
     'block_headline'          => 'Daily Digest Maintenance',
     'digest_reset'            => 'Digest has been reset. <a href="' . $_CONF['site_admin_url'] . '/plugins/hello/index.php">Back</a>.',
-    'explain_reset'           => 'The digest is never sent automatically by default. The displayed date is the last digest actually queued for at least one recipient.',
+    'explain_reset' => 'The last sent date is recorded only when every queued email of a digest has been sent. Historical campaigns without a completion timestamp show their creation date. The default content window is seven days.',
 
     'forums'                  => 'Forums',
     'no_forums'               => 'None',

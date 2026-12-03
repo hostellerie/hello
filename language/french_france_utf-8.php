@@ -223,6 +223,7 @@ $LANG_HELLO01 = array(
     'digest_intro_email'        => 'Bonjour %s. Voici les derniers contenus publiés sur %s.',
     'digest_intro'            => 'Préparez ici un digest éditorial. Choisissez la date de départ, le sujet, une introduction et les articles à inclure. Aucun envoi réel n\'est effectué avant votre action explicite de mise en file.',
     'digest_last_sent'        => 'Dernière notification expédiée :',
+    'digest_last_historical' => 'Dernier digest historique terminé (date de création) :',
     'never'                   => '(Jamais)',
     'no_stories'              => '<b>Aucun contenu candidat trouvé.</b>',
     'num_stories'             => '<b>%d</b> articles seront expédiés.',
@@ -246,7 +247,7 @@ $LANG_HELLO01 = array(
     'success'                 => 'La notification pour l\'utilisateur <b>%s</b> a été supprimée.',
     'block_headline'          => 'Notification de publication',
     'digest_reset'            => 'La notification a été réinitialisée. <a href="' . $_CONF['site_admin_url'] . '/plugins/hello/index.php">Retour</a>.',
-    'explain_reset'           => 'Le digest n\'est jamais envoyé automatiquement par défaut. La date affichée correspond au dernier digest réellement mis en file avec au moins un destinataire.',
+    'explain_reset' => 'La date d’expédition est enregistrée uniquement lorsque tous les e-mails du digest ont été envoyés. Pour les anciennes campagnes sans date de fin, la date de création est affichée. La période de sélection par défaut est de sept jours.',
 
     'forums'                  => 'Forums',
     'no_forums'               => 'Aucun',

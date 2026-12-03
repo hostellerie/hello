@@ -13,6 +13,14 @@ function DB_query($sql)
     if (is_array($sql)) {
         $sql = $sql['mysql'];
     }
+    if (strpos($sql, 'SELECT h.creation FROM') === 0 || strpos($sql, 'SELECT h.hello_id FROM') === 0) {
+        $GLOBALS['digest_history_sql'] = $sql;
+        return (object) array('rows' => $GLOBALS['digest_history_rows'], 'index' => 0);
+    }
+    if (strpos($sql, 'REPLACE INTO test_vars') === 0 && !empty($GLOBALS['allow_digest_write'])) {
+        $GLOBALS['digest_writes'][] = $sql;
+        return true;
+    }
     if (stripos(trim($sql), 'SELECT ') !== 0) {
         throw new RuntimeException('Preview attempted a database write: ' . $sql);
     }
@@ -33,11 +41,49 @@ function DB_query($sql)
 }
 function DB_numRows($result) { return count($result->rows); }
 function DB_fetchArray($result) { return $result->rows[$result->index++]; }
+function DB_getItem($table, $column, $where) {
+    if (strpos($where, 'hello_digest_done') !== false) { return $GLOBALS['digest_recorded']; }
+    throw new RuntimeException('Unexpected history variable: ' . $where);
+}
 function DB_escapeString($value) { return addslashes($value); }
 function COM_getPermSQL($where, $uid, $access = 2, $alias = '') { return ''; }
 
 try {
     require dirname(__DIR__) . '/functions.inc';
+    $_TABLES['vars'] = 'test_vars';
+    $GLOBALS['digest_recorded'] = '';
+    $GLOBALS['digest_history_rows'] = array(array('creation' => '202609171420'));
+    $history = HELLO_getLastCompletedDigest();
+    if ($history !== array('date' => '2026-09-17 14:20:00', 'exact' => false)
+        || strpos($GLOBALS['digest_history_sql'], 'Résumé quotidien') === false
+        || strpos($GLOBALS['digest_history_sql'], 'NOT EXISTS') === false) {
+        throw new RuntimeException('Historical digest lookup failed.');
+    }
+    $GLOBALS['digest_history_rows'] = array();
+    if (HELLO_getLastCompletedDigest()['date'] !== '') {
+        throw new RuntimeException('Missing digest history must not invent a sent date.');
+    }
+    $GLOBALS['digest_recorded'] = '2026-12-01 10:20:30';
+    if (HELLO_getLastCompletedDigest() !== array('date' => '2026-12-01 10:20:30', 'exact' => true)) {
+        throw new RuntimeException('Confirmed completion not returned.');
+    }
+    if (abs(strtotime(HELLO_getDigestBoundary()) - strtotime('-7 days')) > 2) {
+        throw new RuntimeException('Default range must be independent of history.');
+    }
+    $GLOBALS['allow_digest_write'] = true;
+    $GLOBALS['digest_writes'] = array();
+    HELLO_recordCompletedDigest(691);
+    if (count($GLOBALS['digest_writes']) !== 0) {
+        throw new RuntimeException('Unfinished campaign advanced delivery history.');
+    }
+    $GLOBALS['digest_history_rows'] = array(array('hello_id' => 691));
+    HELLO_recordCompletedDigest(691);
+    if (count($GLOBALS['digest_writes']) !== 3
+        || strpos($GLOBALS['digest_writes'][0], 'hello_digest_done') === false
+        || strpos($GLOBALS['digest_history_sql'], 'st.sent = 1') === false) {
+        throw new RuntimeException('Completed digest was not recorded.');
+    }
+    $GLOBALS['allow_digest_write'] = false;
     $items = array(
         array('source' => 'forum', 'id' => '1'),
         array('source' => 'maps', 'id' => '2'),

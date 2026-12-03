@@ -90,9 +90,11 @@ function HELLO_send_digest()
     }
 
 
-    $last_sent = HELLO_getDigestBoundary();
+    $last_digest = HELLO_getLastCompletedDigest();
+    $last_sent = $last_digest['date'];
+    $default_since = HELLO_getDigestBoundary();
 
-    $since = isset($_POST['digest_since']) ? trim($_POST['digest_since']) : $last_sent;
+    $since = isset($_POST['digest_since']) ? trim($_POST['digest_since']) : $default_since;
     $subject = isset($_POST['digest_subject'])
         ? trim($_POST['digest_subject'])
         : '[' . $_CONF['site_name'] . '] ' . $LANG_HELLO01['digest_default_subject'];
@@ -140,7 +142,7 @@ function HELLO_send_digest()
     $dt = DateTime::createFromFormat('Y-m-d H:i:s', $since);
     if (!$dt || $dt->format('Y-m-d H:i:s') !== $since) {
         $display .= COM_showMessageText($LANG_HELLO01['digest_invalid_since'], 'error');
-        $since = $last_sent;
+        $since = $default_since;
     }
 
     $options = array(
@@ -177,7 +179,7 @@ function HELLO_send_digest()
     }
 
     $display .= '<p>' . $LANG_HELLO01['digest_intro'] . '</p>';
-    $display .= '<p><strong>' . $LANG_HELLO01['digest_last_sent'] . '</strong> '
+    $display .= '<p><strong>' . $LANG_HELLO01[$last_sent !== '' && !$last_digest['exact'] ? 'digest_last_historical' : 'digest_last_sent'] . '</strong> '
         . ($last_sent !== '' ? htmlspecialchars($last_sent, ENT_QUOTES, 'UTF-8') : $LANG_HELLO01['never'])
         . '</p>';
 

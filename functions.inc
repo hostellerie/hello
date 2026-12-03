@@ -179,7 +179,7 @@ function plugin_autouninstall_hello ()
         /* give the full name of the block, including 'phpblock_', etc */
         'php_blocks' => array(),
         /* give all vars with their name */
-        'vars'=> array('hello_hourly_count', 'hello_hourly_reset', 'hello_last_cron', 'hello_last_digest_sent')
+        'vars'=> array('hello_hourly_count', 'hello_hourly_reset', 'hello_last_cron', 'hello_last_digest_sent', 'hello_digest_done')
     );
 
     return $out;
@@ -621,6 +621,7 @@ function HELLO_send_hello($manual = false) {
 
     $res = DB_query($sql);
     $successful_ids = array();
+    $successful_campaigns = array();
 
     while ($A = DB_fetchArray($res)) {
         if ($sujet != '' && $A['subject'] != $sujet) {
@@ -676,6 +677,7 @@ function HELLO_send_hello($manual = false) {
         if ($result) {
             $results++;
             $successful_ids[] = (int) $A['id'];
+            $successful_campaigns[$hello_id] = true;
             
             // Log that the email was successfully sent for CRM stats
             if ($hello_id > 0 && $uid > 1) {
@@ -690,6 +692,9 @@ function HELLO_send_hello($manual = false) {
     if (!empty($successful_ids)) {
         $id_list = implode(',', $successful_ids);
         DB_query("DELETE FROM {$_TABLES['hello_queue']} WHERE id IN ($id_list)");
+        foreach (array_keys($successful_campaigns) as $campaign_id) {
+            HELLO_recordCompletedDigest($campaign_id);
+        }
         
         // Increment our hourly guardrail counter
         $new_count = $count + $results;
@@ -1010,12 +1015,6 @@ function HELLO_emailSafeImages($html)
 }
 
 /**
- * Return the operational content boundary for the next digest.
- *
- * Hello owns this state in 2.3.0. The core lastemailedstories value is kept
- * only as a compatibility fallback for upgraded installations.
- */
-/**
  * Return the recommended maximum number of content items in one digest.
  *
  * Existing 2.3.0 installations may not yet have the configuration key, so
@@ -1036,21 +1035,75 @@ function HELLO_getDigestItemLimit()
     return $limit;
 }
 
+/** Default editorial selection window, independent of delivery history. */
 function HELLO_getDigestBoundary()
+{
+    return date('Y-m-d H:i:s', strtotime('-7 days'));
+}
+
+/** Historical digest groups were stored as translated labels rather than kind. */
+function HELLO_digestCampaignPredicate()
+{
+    global $LANG_HELLO01;
+
+    $labels = array('Manual Digest', 'Daily Digest', 'Notifications nouveaux articles', 'Résumé quotidien',
+        $LANG_HELLO01['mdigest'], $LANG_HELLO01['ddigest']);
+    $escaped = array_map(function ($label) {
+        return "'" . DB_escapeString($label) . "'";
+    }, array_unique($labels));
+    return "(h.kind = 'digest' OR h.email_group IN (" . implode(',', $escaped) . "))";
+}
+
+/** Latest confirmed completion, or historical campaign creation when no timestamp exists. */
+function HELLO_getLastCompletedDigest()
 {
     global $_TABLES;
 
-    $value = DB_getItem($_TABLES['vars'], 'value', "name = 'hello_last_digest_sent'");
-    if ($value === '') {
-        $value = DB_getItem($_TABLES['vars'], 'value', "name = 'lastemailedstories'");
+    // Never use the older queued-at marker or Geeklog's scheduler variable.
+    $recorded = (string) DB_getItem($_TABLES['vars'], 'value', "name = 'hello_digest_done'");
+    $dt = DateTime::createFromFormat('Y-m-d H:i:s', $recorded);
+    if ($dt && $dt->format('Y-m-d H:i:s') === $recorded) {
+        return array('date' => $recorded, 'exact' => true);
     }
 
-    $dt = DateTime::createFromFormat('Y-m-d H:i:s', $value);
-    if (!$dt || $dt->format('Y-m-d H:i:s') !== $value) {
-        $value = date('Y-m-d H:i:s', strtotime('-7 days'));
+    $sql = "SELECT h.creation FROM {$_TABLES['hello']} h WHERE "
+        . HELLO_digestCampaignPredicate()
+        . " AND h.quantity > 0 AND NOT EXISTS (SELECT 1 FROM {$_TABLES['hello_queue']} q WHERE q.hello_id = h.hello_id)"
+        . " AND (h.kind <> 'digest' OR (SELECT COUNT(*) FROM {$_TABLES['hello_stats']} st"
+        . " WHERE st.hello_id = h.hello_id AND st.sent = 1) >= h.quantity)"
+        . " ORDER BY h.creation DESC, h.hello_id DESC LIMIT 1";
+    $result = DB_query($sql);
+    if ($result && DB_numRows($result) > 0) {
+        $row = DB_fetchArray($result);
+        $creation = (string) $row['creation'];
+        $dt = DateTime::createFromFormat('!YmdHi', $creation);
+        if ($dt && $dt->format('YmdHi') === $creation) {
+            return array('date' => $dt->format('Y-m-d H:i:s'), 'exact' => false);
+        }
     }
+    return array('date' => '', 'exact' => false);
+}
 
-    return $value;
+/** Advance delivery history only after all recipients of a digest have been sent. */
+function HELLO_recordCompletedDigest($hello_id)
+{
+    global $_TABLES;
+
+    $hello_id = (int) $hello_id;
+    if ($hello_id <= 0) {
+        return;
+    }
+    $sql = "SELECT h.hello_id FROM {$_TABLES['hello']} h WHERE h.hello_id = $hello_id AND "
+        . HELLO_digestCampaignPredicate()
+        . " AND h.quantity > 0 AND NOT EXISTS (SELECT 1 FROM {$_TABLES['hello_queue']} q WHERE q.hello_id = h.hello_id)"
+        . " AND (SELECT COUNT(*) FROM {$_TABLES['hello_stats']} st WHERE st.hello_id = h.hello_id AND st.sent = 1) >= h.quantity";
+    $result = DB_query($sql);
+    if ($result && DB_numRows($result) > 0) {
+        $sentAt = DB_escapeString(date('Y-m-d H:i:s'));
+        DB_query("REPLACE INTO {$_TABLES['vars']} (name, value) VALUES ('hello_digest_done', '$sentAt')");
+        DB_query("REPLACE INTO {$_TABLES['vars']} (name, value) VALUES ('hello_last_digest_sent', '$sentAt')");
+        DB_query("REPLACE INTO {$_TABLES['vars']} (name, value) VALUES ('lastemailedstories', '$sentAt')");
+    }
 }
 
 /**
@@ -2115,20 +2168,6 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
             . "WHERE hello_id = '$new_hello_id'"
         );
 
-        if ($successes > 0) {
-            $sentAt = date('Y-m-d H:i:s');
-            $safeSentAt = DB_escapeString($sentAt);
-
-            DB_query(
-                "REPLACE INTO {$_TABLES['vars']} (name, value) "
-                . "VALUES ('hello_last_digest_sent', '$safeSentAt')"
-            );
-
-            DB_query(
-                "REPLACE INTO {$_TABLES['vars']} (name, value) "
-                . "VALUES ('lastemailedstories', '$safeSentAt')"
-            );
-        }
 
         if ($online) {
             echo COM_refresh(
