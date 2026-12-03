@@ -3,13 +3,16 @@
 $root = sys_get_temp_dir() . '/hello-digest-' . bin2hex(random_bytes(8));
 mkdir($root . '/plugins', 0700, true);
 symlink(dirname(__DIR__), $root . '/plugins/hello');
-$_CONF = array('path' => $root . '/', 'language' => 'english');
+$_CONF = array('path' => $root . '/', 'language' => 'english', 'site_admin_url' => 'https://example.org/admin');
 $_TABLES = array();
 $_DB_table_prefix = 'test_';
 $_HE_CONF = array('max_email' => 1);
 // Read-only database doubles: any campaign/queue/statistics mutation fails the test.
 function DB_query($sql)
 {
+    if (is_array($sql)) {
+        $sql = $sql['mysql'];
+    }
     if (stripos(trim($sql), 'SELECT ') !== 0) {
         throw new RuntimeException('Preview attempted a database write: ' . $sql);
     }
