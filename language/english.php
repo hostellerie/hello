@@ -190,6 +190,7 @@ $LANG_HELLO01 = array(
     'digest_subject_label'     => 'Subject',
     'digest_intro_label'       => 'Introduction',
     'digest_articles_label' => 'Suggested content',
+    'digest_open_content' => 'View content (new tab)',
     'digest_sources_label'     => 'Sources',
     'digest_source_stories'    => 'Stories',
     'digest_source_staticpages'=> 'Static Pages',
