@@ -262,13 +262,28 @@ function display_hello($hello_id) {
                 HELLO_archiveDigestPreview($hello_id);
             }
         }
-        $preview = '<h3>' . $LANG_HELLO01['digest_preview_title'] . '</h3>';
+        $editorial = '';
+        if (HELLO_ensureEditorialColumns()) {
+            $editorial = (string) DB_getItem($_TABLES['hello'],'digest_editorial',"hello_id=$hello_id");
+        }
+        $preview = '<h3>' . $LANG_HELLO01['digest_editorial_title'] . '</h3>';
+        if ($editorial !== '' && SEC_hasRights('user.mail')) {
+            $preview .= '<p>' . $LANG_HELLO01['digest_editorial_note'] . '</p>' . HELLO_renderDigestPreview(HELLO_safeDigestPreview($editorial));
+        } else {
+            $preview .= '<p>' . $LANG_HELLO01['digest_editorial_missing'] . '</p>';
+        }
+        if ($objet_cherche['kind']==='digest' && SEC_hasRights('user.mail')) {
+            $preview .= '<p><a class="hello-action" href="' . $_CONF['site_admin_url']
+                . '/plugins/hello/read_email.php?mode=diagnose&amp;hello_id=' . $hello_id . '">' . $LANG_HELLO01['digest_diagnose'] . '</a></p>';
+        }
+        $preview .= '<details class="hello-details"' . ($editorial === '' ? ' open' : '') . '><summary>' . $LANG_HELLO01['digest_recipient_sample'] . '</summary>';
         if ($sample !== '') {
             $preview .= '<p>' . $LANG_HELLO01['digest_archived_preview_note'] . '</p>'
                 . HELLO_renderDigestPreview(HELLO_safeDigestPreview($sample));
         } else {
             $preview .= '<p>' . $LANG_HELLO01['digest_archived_preview_missing'] . '</p>';
         }
+        $preview .= '</details>';
         if ($isPreparing) {
             $stats_html = HELLO_digestProgressHtml($hello_id, $quantity) . '<br>' . $stats_html;
         }
@@ -545,6 +560,68 @@ function display_retry($original, $campaign)
     return $out;
 }
 
+/** Read-only recipient and article diagnosis for a digest campaign. */
+function display_digest_diagnosis($id)
+{
+    global $_CONF,$_TABLES,$LANG_HELLO01;
+    $id=(int)$id;
+    $esc=function($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');};
+    $base=$_CONF['site_admin_url'].'/plugins/hello/read_email.php';
+    $out='<p><a href="'.$base.'?mode=view&amp;hello_id='.$id.'">&laquo; '.$LANG_HELLO01['back_to_campaign'].'</a></p>';
+    if (!SEC_hasRights('user.mail') || DB_getItem($_TABLES['hello'],'kind',"hello_id=$id")!=='digest') {
+        return $out . COM_showMessageText($LANG_HELLO01['retry_unavailable'],'warning');
+    }
+    $selection=null;
+    if (HELLO_ensureEditorialColumns()) {
+        $data=json_decode((string)DB_getItem($_TABLES['hello'],'digest_selection',"hello_id=$id"),true);
+        if (is_array($data) && isset($data['sources'])) { $selection=$data; }
+    }
+    $uid=isset($_GET['uid']) ? (int)$_GET['uid'] : 0;
+    $sid=isset($_GET['sid']) && is_string($_GET['sid']) ? trim($_GET['sid']) : '';
+    $out.='<p>'.$LANG_HELLO01['digest_diagnose_help'].'</p>';
+    $out.='<form method="get" action="'.$base.'"><input type="hidden" name="mode" value="diagnose" /><input type="hidden" name="hello_id" value="'.$id.'" />';
+    $out.='<p><label>UID <input name="uid" type="number" min="2" value="'.($uid>0?$uid:'').'" required /></label></p>';
+    $out.='<p><label>'.$LANG_HELLO01['digest_article_sid'].' <input name="sid" list="hello-article-ids" maxlength="128" value="'.$esc($sid).'" /></label></p>';
+    $out.='<datalist id="hello-article-ids">';
+    if (is_array($selection)) {
+        foreach ($selection['selected_items'] as $item) {
+            if (strpos($item,'stories:')===0) { $out.='<option value="'.$esc(substr($item,8)).'"></option>'; }
+        }
+    }
+    $out.='</datalist><button type="submit">'.$LANG_HELLO01['digest_diagnose'].'</button></form>';
+    if ($uid<=1) { return $out; }
+
+    $user=DB_query("SELECT username,email FROM {$_TABLES['users']} WHERE uid=$uid",1);
+    if (!$user || !DB_numRows($user)) { return $out.'<p>'.$LANG_HELLO01['digest_reason_user_missing'].'</p>'; }
+    $u=DB_fetchArray($user);
+    $out.='<h3>'.$esc($u['username']).' (#'.$uid.')</h3>';
+    $sent=(int) DB_getItem($_TABLES['hello_stats'],'COUNT(*)',"hello_id=$id AND uid=$uid AND sent=1");
+    $out.='<p>'.$LANG_HELLO01[$sent?'digest_transport_recorded':'digest_transport_unknown'].'</p>';
+    $body='';
+    if (HELLO_retryReady()) {
+        // Choose only the archive for the current account address; do not
+        // expose a message tied to a different historical address.
+        $hash=HELLO_retryHash($u['email']);
+        $res=DB_query("SELECT body FROM {$_TABLES['hello_retry']} WHERE original_id=$id AND uid=$uid AND address_hash='$hash' AND body IS NOT NULL AND archived >= ".(time()-90*86400)." LIMIT 1",1);
+        if ($res && DB_numRows($res)) { $body=(string)DB_fetchArray($res)['body']; }
+    }
+    if ($sid!=='') {
+        $reason=HELLO_digestArticleDiagnosis($uid,$sid,$selection);
+        $out.='<h3>'.$esc($sid).'</h3><p><strong>'.$LANG_HELLO01['digest_current_check'].'</strong> '.$LANG_HELLO01['digest_reason_'.$reason].'</p>';
+        if ($body!=='') {
+            $out.='<p>'.$LANG_HELLO01[HELLO_digestArchiveHasPromotion($body,$sid)?'digest_archive_promotional':(HELLO_digestArchiveHasArticle($body,$sid)?'digest_archive_included':'digest_archive_excluded')].'</p>';
+        } else {
+            $out.='<p>'.$LANG_HELLO01['digest_recipient_missing'].'</p>';
+        }
+    }
+    if ($body!=='') {
+        $out.='<h3>'.$LANG_HELLO01['digest_recipient_sample'].'</h3>'.HELLO_renderDigestPreview(HELLO_safeDigestPreview($body));
+    } else {
+        $out.='<p>'.$LANG_HELLO01['digest_recipient_missing'].'</p>';
+    }
+    return $out;
+}
+
 // MAIN
 
 $mode = '';
@@ -599,7 +676,10 @@ if ($mode == 'pause' || $mode == 'resume' || $mode == 'stop') {
     exit;
 }
 
-if ($mode === 'retry') {
+if ($mode === 'diagnose') {
+    $display .= hello_admin_menu($LANG_HELLO01['digest_diagnose'],$LANG_HELLO01['inst_read']);
+    $display .= display_digest_diagnosis(isset($_GET['hello_id']) ? (int)$_GET['hello_id'] : 0);
+} else if ($mode === 'retry') {
     $hello_id = isset($_REQUEST['hello_id']) ? (int) $_REQUEST['hello_id'] : 0;
     $result = DB_query("SELECT subject,kind,status FROM {$_TABLES['hello']} WHERE hello_id=$hello_id",1);
     $campaign = $result && DB_numRows($result) ? DB_fetchArray($result) : null;

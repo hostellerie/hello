@@ -646,6 +646,138 @@ function HELLO_ensureDigestPreviewColumn()
     return $ready;
 }
 
+/** Schema for an immutable editorial snapshot and selection, independent of recipient examples. */
+function HELLO_ensureEditorialColumns()
+{
+    global $_TABLES;
+    static $ready = false;
+    if ($ready) { return true; }
+    foreach (array('digest_editorial','digest_selection') as $column) {
+        $res = DB_query("SHOW COLUMNS FROM {$_TABLES['hello']} LIKE '$column'",1);
+        if (!$res || (!DB_numRows($res) && !DB_query("ALTER TABLE {$_TABLES['hello']} ADD COLUMN $column MEDIUMTEXT NULL",1))) {
+            return false;
+        }
+    }
+    $ready = true;
+    return true;
+}
+
+/** Same topic permission and email preference intersection used by delivery. */
+function HELLO_digestStoryTopics($uid, $etids, $editorial = false)
+{
+    global $_TABLES;
+    $uid = (int) $uid;
+    $etids = trim((string) $etids);
+    $res = DB_query("SELECT tid FROM {$_TABLES['topics']}" . COM_getPermSQL('WHERE',$uid));
+    $allowed = array();
+    if (!$res) { return array('allowed'=>array(),'preferred'=>array(),'opt_out'=>$etids==='-'); }
+    for ($i=0;$i<DB_numRows($res);$i++) { $row=DB_fetchArray($res); $allowed[] = $row['tid']; }
+    $preferred = $editorial || $etids === '' ? $allowed : array_values(array_intersect($allowed, preg_split('/\s+/', $etids)));
+    return array('allowed'=>$allowed,'preferred'=>$preferred,'opt_out'=>$etids==='-');
+}
+
+/** Distinguish topic ACLs from subscription preferences using the delivery rules. */
+function HELLO_digestTopicReason($assigned,$topics)
+{
+    if ($topics['opt_out']) { return 'topics_optout'; }
+    if (!$assigned) { return 'no_topic'; }
+    if (!array_intersect($assigned,$topics['allowed'])) { return 'topic_permission'; }
+    if (!array_intersect($assigned,$topics['preferred'])) { return 'topic_preference'; }
+    return 'eligible';
+}
+
+/** Inspect a native article using current data only; never claim historical ACLs. */
+function HELLO_digestArticleDiagnosis($uid,$sid,$selection)
+{
+    global $_TABLES;
+    $uid = (int)$uid;
+    $raw_sid = (string)$sid;
+    $sid = DB_escapeString($raw_sid);
+    $prefs = isset($_TABLES['user_attributes']) ? $_TABLES['user_attributes'] : $_TABLES['userprefs'];
+    $has = DB_query("SHOW COLUMNS FROM $prefs LIKE 'etids'",1);
+    $etids = $has && DB_numRows($has) ? 'p.etids' : "'' AS etids";
+    $res = DB_query("SELECT u.uid,u.status,u.email,p.emailfromadmin,$etids FROM {$_TABLES['users']} u
+        LEFT JOIN $prefs p ON p.uid=u.uid WHERE u.uid=$uid",1);
+    if (!$res || !DB_numRows($res)) { return 'user_missing'; }
+    $user = DB_fetchArray($res);
+    if ($uid<=1 || (int)$user['status']!==3 || trim($user['email'])==='') { return 'user_inactive'; }
+    if ((int)$user['emailfromadmin']!==1) { return 'mail_disabled'; }
+    if ((int)DB_getItem($_TABLES['hello_subscriptions'],'COUNT(*)',"uid=$uid AND scope='digest' AND subscribed=0")>0) { return 'unsubscribed'; }
+    if (is_array($selection)) {
+        if (!in_array('stories',$selection['sources'],true)) { return 'not_selected'; }
+        $selected = isset($selection['selected_items']) ? $selection['selected_items'] : array();
+        $legacy = isset($selection['selected_sids']) ? $selection['selected_sids'] : array();
+        if (($selected || $legacy) && !in_array('stories:'.$raw_sid,$selected,true) && !in_array($raw_sid,$legacy,true)) { return 'not_selected'; }
+    }
+    $res = DB_query("SELECT draft_flag,date FROM {$_TABLES['stories']} WHERE sid='$sid'",1);
+    if (!$res || !DB_numRows($res)) { return 'article_missing'; }
+    $story = DB_fetchArray($res);
+    if ((int)$story['draft_flag']!==0 || strtotime($story['date'])>time()) { return 'draft_future'; }
+    if (is_array($selection) && isset($selection['since']) && strtotime($story['date'])<strtotime($selection['since'])) { return 'outside_period'; }
+    $topics = HELLO_digestStoryTopics($uid,$user['etids'],is_array($selection) && !empty($selection['editorial']));
+    $res = DB_query("SELECT tid FROM {$_TABLES['topic_assignments']} WHERE type='article' AND id='$sid'",1);
+    $assigned = array();
+    if ($res) { while ($row = DB_fetchArray($res)) { $assigned[] = $row['tid']; } }
+    $reason = HELLO_digestTopicReason($assigned,$topics);
+    if ($reason!=='eligible') {
+        if ($reason==='topic_permission' && !empty($selection['promotions'][$raw_sid])) { return 'promotional'; }
+        return $reason;
+    }
+    $res = DB_query("SELECT s.sid FROM {$_TABLES['stories']} s WHERE s.sid='$sid'" . COM_getPermSQL('AND',$uid,2,'s'),1);
+    return $res && DB_numRows($res) ? 'eligible' : (!empty($selection['promotions'][$raw_sid]) ? 'promotional' : 'article_permission');
+}
+
+/** Freeze only explicitly approved titles and links; never copy protected excerpts or images. */
+function HELLO_digestApprovedPromotions($sids,$since,$uid)
+{
+    global $_TABLES;
+    if (!$sids || $uid<=1) { return array(); }
+    $topics = HELLO_digestStoryTopics($uid,'',true);
+    if (!$topics['allowed']) { return array(); }
+    $quoted = array_map(function($value) { return "'" . DB_escapeString($value) . "'"; },$sids);
+    $topicsql = array_map(function($value) { return "'" . DB_escapeString($value) . "'"; },$topics['allowed']);
+    $safe_since = DB_escapeString($since);
+    $res = DB_query("SELECT DISTINCT s.sid,s.title FROM {$_TABLES['stories']} s, {$_TABLES['topic_assignments']} ta
+        WHERE s.sid IN (" . implode(',',$quoted) . ") AND s.draft_flag=0 AND s.date<=NOW() AND s.date>='$safe_since'
+        AND ta.type='article' AND ta.id=s.sid AND ta.tid IN (" . implode(',',$topicsql) . ")"
+        . COM_getPermSQL('AND',(int)$uid,2,'s'),1);
+    $approved = array();
+    if ($res) {
+        for ($i=0;$i<DB_numRows($res);$i++) {
+            $row=DB_fetchArray($res);
+            $approved[$row['sid']] = trim(html_entity_decode(strip_tags($row['title']),ENT_QUOTES,'UTF-8'));
+        }
+    }
+    return $approved;
+}
+
+function HELLO_digestPromotionCard($sid,$title)
+{
+    global $_CONF,$LANG_HELLO01;
+    $url=htmlspecialchars($_CONF['site_url'].'/article.php?story='.rawurlencode($sid),ENT_QUOTES,'UTF-8');
+    return '<div style="border-bottom:1px solid #eee;padding:20px 0;">'
+        . '<p style="font-size:12px;color:#7f8c8d;">'.$LANG_HELLO01['digest_promotion_reserved'].'</p>'
+        . '<h3 style="font-size:20px;margin:5px 0 10px;">'.htmlspecialchars($title,ENT_QUOTES,'UTF-8').'</h3>'
+        . '<p>'.$LANG_HELLO01['digest_promotion_text'].'</p>'
+        . '<a data-hello-promotion="1" href="'.$url.'" style="display:inline-block;padding:8px 15px;background:#2980b9;color:#fff;text-decoration:none;border-radius:4px;">'
+        .$LANG_HELLO01['digest_promotion_cta'].'</a></div>';
+}
+
+/** Verify the generated article CTA in an individual archived message. */
+function HELLO_digestArchiveHasArticle($body,$sid)
+{
+    global $_CONF;
+    $url = $_CONF['site_url'] . '/article.php?story=' . rawurlencode($sid);
+    return strpos($body,'href="' . $url . '"')!==false || strpos($body,"href='" . $url . "'")!==false;
+}
+
+function HELLO_digestArchiveHasPromotion($body,$sid)
+{
+    global $_CONF;
+    $url=htmlspecialchars($_CONF['site_url'].'/article.php?story='.rawurlencode($sid),ENT_QUOTES,'UTF-8');
+    return strpos($body,'data-hello-promotion="1" href="'.$url.'"')!==false;
+}
+
 /** Remove tracking and active recipient-specific links from the archived sample. */
 function HELLO_safeDigestPreview($html)
 {
@@ -682,6 +814,8 @@ function HELLO_archiveDigestPreview($id)
 function HELLO_renderDigestPreview($preview)
 {
     global $LANG_HELLO01;
+    static $frame_number = 0;
+    $frame_id = 'hello-digest-preview-frame-' . (++$frame_number);
     $display = '';
     // Isolate email styles and untrusted article HTML from the admin page.
     // Scripts and forms stay sandboxed. Same-origin access is only needed
@@ -690,13 +824,13 @@ function HELLO_renderDigestPreview($preview)
         . 'img-src https: http: data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"></head>';
     $preview = str_replace('<html>', '<html>' . $head, $preview);
     // Keep the preview usable even if an older admin stylesheet is cached.
-    $display .= '<iframe id="hello-digest-preview-frame" class="hello-digest-preview-frame" sandbox="allow-same-origin" width="100%" height="900"'
+    $display .= '<iframe id="' . $frame_id . '" class="hello-digest-preview-frame" sandbox="allow-same-origin" width="100%" height="900"'
          . ' style="display:block;width:100%;max-width:100%;height:85vh;min-height:0;'
         . 'box-sizing:border-box;border:1px solid #aaa6;background:#f4f4f4;" title="'
         . htmlspecialchars($LANG_HELLO01['digest_preview_title'], ENT_QUOTES, 'UTF-8')
         . '" srcdoc="' . htmlspecialchars($preview, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"></iframe>';
     $display .= '<script>(function(){'
-        . 'var frame=document.getElementById("hello-digest-preview-frame");'
+        . 'var frame=document.getElementById("' . $frame_id . '");'
         . 'if(!frame){return;}var observer;'
         . 'function fit(){try{var doc=frame.contentDocument;'
         . 'if(!doc||doc.URL!=="about:srcdoc"||!doc.body){return;}'
@@ -2030,6 +2164,8 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
 
     $live = !$test_mode && !$preview_mode;
     $preparing = $live && is_array($job);
+    // Old queued jobs keep their original preference semantics.
+    $editorial_mode = !empty($options['editorial']);
     $default_subject = '[' . $_CONF['site_name'] . '] ' . $LANG08[30] . strftime($_CONF['shortdate'], time());
     $subject_text = isset($options['subject']) && trim($options['subject']) !== ''
         ? trim(strip_tags($options['subject']))
@@ -2149,11 +2285,26 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
         $selected_filter = ' AND sid IN (' . implode(',', $safe_sids) . ')';
     }
 
+    $promotions = array();
+    if ($editorial_mode && !empty($options['promote_private']) && in_array('stories',$sources,true) && $selected_sids) {
+        if ($preparing) {
+            $promotions = isset($options['approved_promotions']) && is_array($options['approved_promotions']) ? $options['approved_promotions'] : array();
+        } elseif ($live) {
+            $promotions = HELLO_digestApprovedPromotions($selected_sids,$lastrun,(int)$_USER['uid']);
+            $options['approved_promotions'] = $promotions;
+        }
+    }
     $sql = "SELECT sid FROM {$_TABLES['stories']} "
         . "WHERE draft_flag = 0 AND date <= NOW() AND date >= '$safe_lastrun'"
         . $selected_filter;
     $result = DB_query($sql);
     $count = DB_numRows($result);
+    if ($preparing && $promotions) {
+        // Never advertise a selected article that has since been removed or unpublished.
+        $published = array();
+        for ($i=0;$i<$count;$i++) { $row=DB_fetchArray($result); $published[$row['sid']]=true; }
+        $promotions = array_intersect_key($promotions,$published);
+    }
 	
 	//record hello
 	$creation = date ('YmdHi', time ());
@@ -2173,6 +2324,18 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
     if ($live && !$preparing) {
         // Persist the approved selection and let queue maintenance prepare it incrementally.
         $options['since'] = $lastrun;
+        if (!HELLO_ensureEditorialColumns()) {
+            return COM_showMessageText($LANG_HELLO01['digest_prepare_error'], 'error');
+        }
+        // Render the administrator's approved selection, not the first recipient.
+        $editorial = HELLO_safeDigestPreview(HELLO_emailUserTopics(false, false, $options, true));
+        $selection = json_encode(array('since'=>$lastrun,'sources'=>$sources,
+            'selected_items'=>$selected_items,'selected_sids'=>$selected_sids,'editorial'=>$editorial_mode,'promotions'=>$promotions),JSON_UNESCAPED_UNICODE);
+        if ($selection === false) {
+            return COM_showMessageText($LANG_HELLO01['digest_prepare_error'], 'error');
+        }
+        $editorial = DB_escapeString($editorial);
+        $selection = DB_escapeString($selection);
         $payload = json_encode(array('options' => $options, 'cursor' => 0, 'summary' => $content_summary), JSON_UNESCAPED_UNICODE);
         if ($payload === false) {
             return COM_showMessageText($LANG_HELLO01['digest_prepare_error'], 'error');
@@ -2180,8 +2343,8 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
         $payload = DB_escapeString($payload);
         $safeSubject = DB_escapeString($subject_text);
         $safeGroup = DB_escapeString($email_group);
-        $sql = "INSERT INTO {$_TABLES['hello']} (subject, creation, email_group, quantity, content, kind, status)"
-            . " VALUES ('$safeSubject', '$creation', '$safeGroup', 0, '$payload', 'digest', 2)";
+        $sql = "INSERT INTO {$_TABLES['hello']} (subject, creation, email_group, quantity, content, kind, status, digest_editorial, digest_selection)"
+            . " VALUES ('$safeSubject', '$creation', '$safeGroup', 0, '$payload', 'digest', 2, '$editorial', '$selection')";
         if (!DB_query($sql, 1)) {
             COM_errorLog('Hello digest: unable to create preparation job');
             return COM_showMessageText($LANG_HELLO01['digest_prepare_error'], 'error');
@@ -2280,24 +2443,11 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
                 $commonsql .= str_replace('sid IN', 's.sid IN', $selected_filter);
             }
 
-            $topicsql = "SELECT tid FROM {$_TABLES['topics']}"
-                      . COM_getPermSQL('WHERE', $U['uuid']);
-            $tresult = DB_query($topicsql);
-            $trows = DB_numRows($tresult);
-
-            $TIDS = array();
-            for ($i = 1; $i <= $trows; $i++) {
-                $T = DB_fetchArray($tresult);
-                $TIDS[] = $T['tid'];
-            }
-
-            if (!empty($U['etids'])) {
-                $ETIDS = explode(' ', $U['etids']);
-                $TIDS = array_intersect($TIDS, $ETIDS);
-            }
+            $topic_access = HELLO_digestStoryTopics((int)$U['uuid'], $U['etids'], $editorial_mode);
+            $TIDS = $topic_access['preferred'];
 
             if (!empty($TIDS)) {
-                $commonsql .= " AND (ta.tid IN ('" . implode("','", $TIDS) . "'))";
+                $commonsql .= " AND (ta.tid IN ('" . implode("','", array_map('DB_escapeString', $TIDS)) . "'))";
                 $commonsql .= COM_getPermSQL('AND', $U['uuid'], 2, 's');
                 $commonsql .= ' ORDER BY date DESC';
                 $storysql['mysql'] .= $commonsql;
@@ -2306,7 +2456,8 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
             }
         }
 
-        if ($nsrows === 0 && empty($extra_items)) {
+        $teasers = (!$story_opt_out && in_array('stories',$sources,true)) ? $promotions : array();
+        if ($nsrows === 0 && empty($extra_items) && empty($teasers)) {
             continue;
         }
         
@@ -2331,6 +2482,8 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
             $mailtext .= '<div style="font-size:15px; color:#444; margin:0 0 22px 0;">'
                 . nl2br(htmlspecialchars($intro_text, ENT_QUOTES, 'UTF-8'))
                 . '</div>';
+        } elseif ($editorial_mode) {
+            $mailtext .= '<p style="font-size:15px; color:#555;">' . sprintf($LANG_HELLO01['digest_editorial_intro'], htmlspecialchars($_CONF['site_name'],ENT_QUOTES,'UTF-8')) . '</p>';
         } else {
             $mailtext .= '<p style="font-size:15px; color:#555;">'
                 . sprintf(
@@ -2341,7 +2494,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
                 . '</p>';
         }
   
-        if ($nsrows > 0) {
+        if ($nsrows > 0 || $teasers) {
             $mailtext .= HELLO_digestEmailSectionHeading(HELLO_digestSourceLabel('stories'));
         }
 
@@ -2350,6 +2503,7 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
         {
             // Loop through stories building the requested email message
             $S = DB_fetchArray( $stories );
+            unset($teasers[$S['sid']]);
  
             $mailtext .= '<div style="border-bottom: 1px solid #eeeeee; padding: 20px 0;">';
 			
@@ -2408,6 +2562,10 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
             $mailtext .= '</div>';
         }
         
+        // Only approved, frozen titles and generic copy for inaccessible articles.
+        foreach ($teasers as $sid => $title) {
+            if (in_array((string)$sid,$selected_sids,true)) { $mailtext .= HELLO_digestPromotionCard($sid,$title); }
+        }
         foreach (HELLO_groupDigestItems($extra_items) as $group) {
             $mailtext .= HELLO_digestEmailSectionHeading($group['label']);
             if ($group['items'][0]['source'] === 'mediagallery') {

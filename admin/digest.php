@@ -153,6 +153,8 @@ function HELLO_send_digest()
         'intro' => $intro,
         'sources' => $sources,
         'selected_items' => $selected,
+        'editorial' => true,
+        'promote_private' => isset($_POST['promote_private']),
     );
 
     $is_action = isset($_POST['sendit']) || isset($_POST['testit']) || isset($_POST['previewit']);
@@ -273,6 +275,11 @@ function HELLO_send_digest()
         . htmlspecialchars($intro, ENT_QUOTES, 'UTF-8') . '</textarea>';
 
     $display .= '</div>';
+    $display .= '<p>' . $LANG_HELLO01['digest_editorial_mode_note'] . '</p>';
+    $display .= '<p><label><input type="checkbox" name="promote_private" value="1"'
+        . ($options['promote_private'] ? ' checked="checked"' : '') . ' /> <strong>'
+        . $LANG_HELLO01['digest_promote_private'] . '</strong></label><br />'
+        . $LANG_HELLO01['digest_promote_private_help'] . '</p>';
     $display .= '<h3>4. ' . $LANG_HELLO01['digest_send_step'] . '</h3>';
     if (!empty($stories)) {
         $display .= '<p><label for="test_address">' . $LANG_HELLO01['delivery_test_address'] . '</label> '

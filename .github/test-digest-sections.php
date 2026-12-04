@@ -23,7 +23,7 @@ function DB_query($sql)
     }
     if (!empty($GLOBALS['queue_test'])) {
         if (strpos($sql, 'SHOW COLUMNS') === 0) {
-            return (object) array('rows' => array(), 'index' => 0);
+            return (object) array('rows' => strpos($sql, 'digest_') !== false ? array(array('Field'=>'digest_editorial')) : array(), 'index' => 0);
         }
         if (strpos($sql, 'INSERT INTO test_hello') === 0) {
             $GLOBALS['queue_sql'][] = $sql;
@@ -34,7 +34,7 @@ function DB_query($sql)
         throw new RuntimeException('Preview attempted a database write: ' . $sql);
     }
     if (strpos($sql, 'FROM preview_users') !== false) {
-        if (!empty($GLOBALS['queue_test']) && strpos($sql, 'LIMIT 20') === false) {
+        if (!empty($GLOBALS['queue_test']) && strpos($sql, 'LIMIT 20') === false && strpos($sql, 'WHERE uid =') === false) {
             throw new RuntimeException('Unbounded digest recipient query.');
         }
         $rows = array(array('uuid' => 2, 'username' => 'Admin', 'fullname' => 'Admin', 'email' => 'admin@example.org', 'etids' => ''));
@@ -193,7 +193,7 @@ try {
     $GLOBALS['queue_sql'] = array();
     $result = HELLO_emailUserTopics(false, false, $options);
     if ($result !== $LANG_HELLO01['digest_preparing'] || count($GLOBALS['queue_sql']) !== 1
-        || strpos($GLOBALS['queue_sql'][0], "'digest', 2)") === false) {
+        || strpos($GLOBALS['queue_sql'][0], "'digest', 2,") === false) {
         throw new RuntimeException('Digest approval must create only a blocked preparation job.');
     }
     $progress = HELLO_emailUserTopics(false, false, $options, false,
@@ -204,6 +204,17 @@ try {
         throw new RuntimeException('Digest preparation must build a bounded recipient batch.');
     }
     $GLOBALS['queue_test'] = false;
+    if (HELLO_digestTopicReason(array('news'), HELLO_digestStoryTopics(2,'other',true)) !== 'eligible'
+        || HELLO_digestTopicReason(array('news'), HELLO_digestStoryTopics(2,'other',false)) !== 'topic_preference'
+        || HELLO_digestTopicReason(array('news'), HELLO_digestStoryTopics(2,'-',true)) !== 'topics_optout'
+        || HELLO_digestTopicReason(array('private'), HELLO_digestStoryTopics(2,'',true)) !== 'topic_permission') {
+        throw new RuntimeException('Editorial mode must respect explicit opt-outs and ACLs.');
+    }
+    $card = HELLO_digestPromotionCard('one','Approved <title>');
+    if (!HELLO_digestArchiveHasPromotion($card,'one') || !HELLO_digestArchiveHasArticle($card,'one')
+        || strpos($card,'Approved &lt;title&gt;')===false || strpos($card,'<img')!==false) {
+        throw new RuntimeException('Promotion must contain only approved, escaped information.');
+    }
     $preview = HELLO_emailUserTopics(true, false, $options, true);
     foreach (array('Preview site', 'Preview introduction', 'Articles</h2>', 'Preview title',
         'Preview excerpt', 'https://example.org/images/test.jpg', 'article.php?story=one') as $expected) {
