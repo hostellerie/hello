@@ -131,6 +131,9 @@ function display_mailform ($vars=array())
     $mail_templates->set_var('gltoken_name', CSRF_TOKEN);
     // The token is single-use and must never be stored in a template cache.
     $mail_templates->set_var('gltoken', SEC_createToken(), false, true);
+    $mail_templates->set_var('test_address_label', $LANG_HELLO01['delivery_test_address']);
+    $mail_templates->set_var('test_address', htmlspecialchars(isset($vars['test_address']) && is_string($vars['test_address']) ? $vars['test_address'] : $_USER['email'], ENT_QUOTES, 'UTF-8'));
+    $mail_templates->set_var('test_button', $LANG_HELLO01['btn_test']);
     $mail_templates->set_var('subject', isset($vars['subject']) ? htmlspecialchars($vars['subject'], ENT_QUOTES, 'UTF-8') : '');
     $mail_templates->set_var('message_html', isset($vars['content']) ? htmlspecialchars($vars['content'], ENT_QUOTES, 'UTF-8') : '');
     
@@ -207,14 +210,18 @@ function send_messages($vars)
 
     $priority = 3; // Default normal priority
 
-    if (!empty ($vars['to_group'])) {
+    if (!empty ($vars['to_group']) || isset($_POST['test_email'])) {
     
         // ----------------------------------------------------
         // TEST EMAIL MODE
         // ----------------------------------------------------
         if (isset($_POST['test_email'])) {
             global $_USER;
-            $destinataire = $_USER['email'];
+            $destinataire = isset($vars['test_address']) && is_string($vars['test_address']) ? trim($vars['test_address']) : '';
+            if ($destinataire === '') { $destinataire = $_USER['email']; }
+            if (!COM_isEmail($destinataire)) {
+                return COM_showMessageText($LANG_HELLO01['delivery_invalid_address'], 'warning') . display_mailform($vars);
+            }
             $username = $_USER['username'];
             $fullname = empty($_USER['fullname']) ? $_USER['username'] : $_USER['fullname'];
             
@@ -239,7 +246,7 @@ function send_messages($vars)
             $testFooter = '<br><br><table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top: 1px solid #eaeaea; margin-top: 30px; padding-top: 15px; font-family: sans-serif; font-size: 11px; color: #777;"><tr><td align="center">';
             $testFooter .= sprintf($LANG_HELLO01['why_email'], $_CONF['site_name']);
             $testFooter .= '<br><strong>' . $LANG_HELLO01['test_email_footer'] . '</strong><br>';
-            $testFooter .= HELLO_unsubscribeLink((int) $_USER['uid'], $destinataire, 0, true);
+            $testFooter .= HELLO_unsubscribeLink((int) $_USER['uid'], $_USER['email'], 0, true);
 
             $content .= $testFooter;
 
@@ -251,7 +258,7 @@ function send_messages($vars)
             $content = HELLO_prepareHtmlForEmail($content);
             $from = $_CONF['site_mail'];
 
-            $mailSent = HELLO_mail($destinataire, $sujet, $content, $from, true, $priority);
+            $mailSent = HELLO_mail($destinataire, $sujet, $content, $from, true, $priority, HELLO_testUnsubscribeHeaders($test_uid, $_USER['email'], 'campaign'));
 
             if ($mailSent) {
                 $retval .= '<div role="status" style="margin: 0 0 20px 0; padding: 16px 18px; border: 2px solid #2e7d32; background: #edf7ed; color: #1b5e20; font-size: 16px; line-height: 1.5; border-radius: 4px;">';

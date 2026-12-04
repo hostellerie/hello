@@ -79,7 +79,8 @@ function plugin_autoinstall_hello($pi_name)
         'hello_urls_clicked',
         'hello_links',
         'hello_subscriptions',
-        'hello_subscription_events'
+        'hello_subscription_events',
+        'hello_delivery'
     );
 
     $inst_parms = array(

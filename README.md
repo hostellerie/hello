@@ -265,3 +265,11 @@ Use the repository issue tracker for bugs and compatibility reports. Include the
 ### Administration workspace (2.3.0)
 
 The dashboard (`admin/index.php`) is independent of the editorial digest (`admin/digest.php`). Use the Digest navigation entry to choose content sources, customize the message, preview, test and explicitly queue it. Help is available on `admin/help.php`; member lookup remains available from the dashboard. The Hello administration pages use the standard Geeklog layout API to retain left blocks, suppress right blocks and load a shared responsive stylesheet.
+
+## Delivery diagnostics (2.3.0)
+
+Use **Bounces** to review per-domain transport acceptances, immediate submission failures and reported rejection notifications. Acceptance is not inbox delivery; historical domain statistics are not reconstructed. Import asynchronous notifications using one line per `email | SMTP diagnostic`, with a stable batch reference to avoid double counting. Reports never modify subscriptions. Only use the separate confirmed-invalid-address form for permanent mailbox failures.
+
+The queue defaults to 60 attempts per recipient domain per rolling hour and a 60-minute cooldown after three observed spam, policy, temporary or submission failures within one hour. These settings are configurable in Bounces; zero disables each corresponding guardrail. Other eligible domains continue in ascending UID order. Immediate submission failures are deferred for one hour. Remote SMTP rejections after local acceptance require manual notification import; Geeklog's boolean mail API cannot provide detailed SMTP responses or confirm final delivery.
+
+Digest and group test forms accept a custom destination. Tests remain outside campaign delivery statistics and include isolated simulated unsubscribe headers. Never use a real campaign link when reporting a test as a false positive.

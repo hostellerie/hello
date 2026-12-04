@@ -136,4 +136,18 @@ CREATE TABLE {$_TABLES['hello_subscription_events']} (
 ) ENGINE=MyISAM
 ";
 
+$_SQL[] = "CREATE TABLE IF NOT EXISTS {$_TABLES['hello_delivery']} (
+        event_id int unsigned NOT NULL auto_increment,
+        domain varchar(253) CHARACTER SET ascii NOT NULL,
+        outcome varchar(24) NOT NULL,
+        hello_id int NOT NULL default 0,
+        uid int NOT NULL default 0,
+        recorded int unsigned NOT NULL,
+        fingerprint char(64) DEFAULT NULL,
+        PRIMARY KEY (event_id),
+        UNIQUE KEY fingerprint (fingerprint),
+        KEY domain_time (domain, recorded),
+        KEY recorded (recorded)
+    ) ENGINE=MyISAM";
+
 ?>

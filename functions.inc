@@ -43,6 +43,7 @@ $pi_name    = 'hello';
 // database table names 
 $_TABLES['hello']               = $_DB_table_prefix . 'hello';
 $_TABLES['hello_queue']    = $_DB_table_prefix . 'hello_queue';
+$_TABLES['hello_delivery'] = $_DB_table_prefix . 'hello_delivery';
 $_TABLES['hello_stats']    = $_DB_table_prefix . 'hello_stats';
 $_TABLES['hello_urls_clicked'] = $_DB_table_prefix . 'hello_urls_clicked';
 $_TABLES['hello_links'] = $_DB_table_prefix . 'hello_links';
@@ -171,7 +172,7 @@ function plugin_autouninstall_hello ()
 {
     $out = array (
         /* give the name of the tables, without $_TABLES[] */
-        'tables' => array('hello', 'hello_queue', 'hello_stats', 'hello_urls_clicked', 'hello_links', 'hello_subscriptions', 'hello_subscription_events'),
+        'tables' => array('hello', 'hello_queue', 'hello_stats', 'hello_urls_clicked', 'hello_links', 'hello_subscriptions', 'hello_subscription_events', 'hello_delivery'),
         /* give the full name of the group, as in the db */
         'groups' => array('hello Admin'),
         /* give the full name of the feature, as in the db */
@@ -759,15 +760,40 @@ function HELLO_prepareDigestQueue()
     }
 }
 
+require_once __DIR__ . '/delivery.inc';
+
 function HELLO_send_hello($manual = false) {
+    global $_TABLES;
+    HELLO_prepareDigestQueue();
+    $lockName = DB_escapeString('hello_send_' . md5($_TABLES['hello_queue']));
+    $lock = DB_query("SELECT GET_LOCK('$lockName', 0) AS acquired", 1);
+    if (!$lock || !($row = DB_fetchArray($lock)) || (int) $row['acquired'] !== 1) {
+        return null;
+    }
+    try {
+        return HELLO_sendQueue($manual);
+    } finally {
+        DB_query("SELECT RELEASE_LOCK('$lockName')", 1);
+    }
+}
+
+function HELLO_sendQueue($manual = false) {
     global $_CONF, $_TABLES, $_USER, $LANG_HELLO01, $_HE_CONF;
 
+    if (!HELLO_deliveryReady()) {
+        COM_errorLog('Hello: delivery journal unavailable; queue paused.');
+        return null;
+    }
+    $policy = HELLO_deliveryPolicy();
+    $domain_state = HELLO_deliveryState($policy);
+    if ($domain_state === false) {
+        return null;
+    }
     $results = 0;
     $sujet = '';
     $h = 0;
 
     set_time_limit(260);
-    HELLO_prepareDigestQueue();
     $heure_script = date('YmdHi', time());
     
     // Check hourly limit guardrail
@@ -795,10 +821,17 @@ function HELLO_send_hello($manual = false) {
     $max_email_pref = isset($_HE_CONF['max_email']) ? (int) $_HE_CONF['max_email'] : 10;
     $batch_size = min($max_email_pref, $allowed_to_send);
 
+    $excluded = array();
+    foreach ($domain_state as $domain => $state) {
+        if (HELLO_domainBlocked($state, $policy)) {
+            $excluded[] = "'" . DB_escapeString($domain) . "'";
+        }
+    }
+    $domain_filter = empty($excluded) ? '' : " AND LOWER(SUBSTRING_INDEX(q.destinataire, '@', -1)) NOT IN (" . implode(',', $excluded) . ")";
     $sql = "SELECT q.*, h.kind AS hello_kind FROM {$_TABLES['hello_queue']} q "
          . "INNER JOIN {$_TABLES['hello']} h ON q.hello_id = h.hello_id "
          . "WHERE q.creation <= " . $heure_script . " AND h.status = 0 "
-         . "ORDER BY q.uid ASC, q.creation ASC LIMIT 0, $batch_size";
+         . $domain_filter . " ORDER BY q.uid ASC, q.creation ASC, q.id ASC LIMIT 0, $batch_size";
 
     $res = DB_query($sql);
     $successful_ids = array();
@@ -811,6 +844,13 @@ function HELLO_send_hello($manual = false) {
         }
 
         $destinataire = $A['destinataire'];
+        $domain = HELLO_deliveryDomain($destinataire);
+        if (!isset($domain_state[$domain])) {
+            $domain_state[$domain] = array('attempts' => 0, 'rejects' => 0, 'until' => 0);
+        }
+        if (HELLO_domainBlocked($domain_state[$domain], $policy)) {
+            continue;
+        }
         $sujet = $A['subject'];
         $message = $A['content'];
 
@@ -862,6 +902,13 @@ function HELLO_send_hello($manual = false) {
 
         $result = HELLO_mail($destinataire, $sujet, $message, $from, $html, $priority, $optional);
 
+        $domain_state[$domain]['attempts']++;
+        $h++;
+        // A true return only means acceptance by the local mail transport.
+        $logged = HELLO_logDelivery($domain, $result ? 'accepted' : 'submit_failed', $hello_id, $uid);
+        if (!$logged) {
+            COM_errorLog('Hello: cannot record delivery attempt; stopping this batch.');
+        }
         if ($result) {
             $results++;
             $successful_ids[] = (int) $A['id'];
@@ -873,8 +920,15 @@ function HELLO_send_hello($manual = false) {
             }
         } else {
             COM_errorLog('Hello plugin - Error sending email to ' . $destinataire, 1);
+            // Unknown transport failure: defer, do not retry in a tight loop.
+            $retry = date('YmdHi', time() + 3600);
+            DB_query("UPDATE {$_TABLES['hello_queue']} SET creation='$retry' WHERE id=" . (int) $A['id']);
+            $domain_state[$domain]['rejects']++;
+            if ($policy['threshold'] > 0 && $domain_state[$domain]['rejects'] >= $policy['threshold']) {
+                $domain_state[$domain]['until'] = time() + $policy['pause'];
+            }
         }
-        $h++;
+        if (!$logged) { break; }
     }
 
     if (!empty($successful_ids)) {
@@ -884,10 +938,10 @@ function HELLO_send_hello($manual = false) {
             HELLO_recordCompletedDigest($campaign_id);
         }
         
-        // Increment our hourly guardrail counter
-        $new_count = $count + $results;
-        DB_query("REPLACE INTO {$_TABLES['vars']} (name, value) VALUES ('hello_hourly_count', '$new_count')");
     }
+    // Count every submission attempt, including failures.
+    $new_count = $count + $h;
+    DB_query("REPLACE INTO {$_TABLES['vars']} (name, value) VALUES ('hello_hourly_count', '$new_count')");
 
     if ($manual) {
         return '<p>' . $results . ' ' . $LANG_HELLO01['email_sent'] . '</p>';
@@ -2446,7 +2500,11 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
             $real_subject = stripslashes($subject);
             $real_mailto = $U['email'];
             
-            if (HELLO_mail($real_mailto, $real_subject, $mailtext_direct, $mailfrom, true, 3)) {
+            if (isset($options['test_address']) && $options['test_address'] !== '') {
+                $real_mailto = $options['test_address'];
+            }
+            if (HELLO_mail($real_mailto, $real_subject, $mailtext_direct, $mailfrom, true, 3,
+                HELLO_testUnsubscribeHeaders($uid, $U['email'], 'digest'))) {
                 $successes = $successes + 1;
             } else {
                 $failures = $failures + 1;
@@ -2559,7 +2617,7 @@ function HELLO_unsubscribeLink($uid, $email, $hello_id = 0, $test_mode = false, 
 {
     global $_CONF, $LANG_HELLO01;
 
-    $hash = MD5($email . "fFersh66");
+    $hash = HELLO_unsubscribeHash($email, $test_mode);
     $uid = (int) $uid;
     $hello_id = (int) $hello_id;
     $scope = ($scope === 'digest') ? 'digest' : 'campaign';

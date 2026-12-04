@@ -62,6 +62,7 @@ if (!SEC_hasRights ('hello.edit')) {
 function HELLO_getGlobalStats() {
     global $_TABLES, $LANG_HELLO01;
     
+    $rejected = HELLO_deliveryReady() ? (int) DB_getItem($_TABLES['hello_delivery'], 'COUNT(*)', "outcome IN ('spam','policy','invalid','temporary','unknown')") : null;
     $total_campaigns = (int) DB_getItem($_TABLES['hello'], 'COUNT(*)');
     $total_sent = (int) DB_getItem($_TABLES['hello_stats'], 'COUNT(*)', "sent = 1");
     $total_opens = (int) DB_getItem($_TABLES['hello_stats'], 'COUNT(*)', "opened >= 1");
@@ -138,7 +139,8 @@ function HELLO_getGlobalStats() {
     $html = '<div class="hello-metrics">';
     $metrics = array(
         array($total_campaigns, 'stat_campaigns'),
-        array(number_format($total_sent, 0, ',', ' '), 'stat_sent'),
+        array(number_format($total_sent, 0, ',', ' '), 'delivery_accepted'),
+        array($rejected === null ? '—' : $rejected, 'delivery_reported'),
         array($open_rate . '%', 'stat_open_rate'),
         array($click_rate . '%', 'stat_click_rate')
     );
@@ -147,6 +149,7 @@ function HELLO_getGlobalStats() {
     }
     $html .= '</div><p><strong>' . $LANG_HELLO01['stat_subscribed'] . '</strong> '
         . $total_subscribed . ' / ' . $total_members . ' (' . $subscribed_rate . '%)</p>';
+    $html .= '<p>' . $LANG_HELLO01['delivery_explain'] . '</p>';
     $html .= '<section class="hello-panel"><h3>' . $LANG_HELLO01['queue_status'] . '</h3>' . $queue_html . '</section>';
     $html .= '<details class="hello-details"><summary>' . $LANG_HELLO01['dashboard_details'] . '</summary>'
         . '<h3>' . $LANG_HELLO01['top_readers'] . '</h3>' . $top_readers_html

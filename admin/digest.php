@@ -145,6 +145,8 @@ function HELLO_send_digest()
         $since = $default_since;
     }
 
+    $test_address = isset($_POST['test_address']) && is_string($_POST['test_address']) ? trim($_POST['test_address']) : '';
+    if ($test_address === '') { $test_address = $_USER['email']; }
     $options = array(
         'since' => $since,
         'subject' => $subject,
@@ -164,8 +166,12 @@ function HELLO_send_digest()
                 'warning'
             );
         } elseif (isset($_POST['testit'])) {
-            $display .= '<p style="color:green; font-weight:bold;">' . $LANG_HELLO01['test_sent'] . '</p>' . LB;
-            $display .= HELLO_emailUserTopics(true, true, $options);
+            if (!COM_isEmail($test_address)) {
+                $display .= COM_showMessageText($LANG_HELLO01['delivery_invalid_address'], 'warning');
+            } else {
+                $options['test_address'] = $test_address;
+                $display .= HELLO_emailUserTopics(true, true, $options);
+            }
         } else {
             $display .= HELLO_emailUserTopics(true, false, $options);
             return $display;
@@ -262,6 +268,8 @@ function HELLO_send_digest()
     $display .= '</div>';
     $display .= '<h3>4. ' . $LANG_HELLO01['digest_send_step'] . '</h3>';
     if (!empty($stories)) {
+        $display .= '<p><label for="test_address">' . $LANG_HELLO01['delivery_test_address'] . '</label> '
+            . '<input type="text" id="test_address" name="test_address" value="' . htmlspecialchars($test_address, ENT_QUOTES, 'UTF-8') . '" /></p>';
         $display .= '<div class="hello-actions">';
         $display .= '<input type="submit" name="previewit" value="' . $LANG_HELLO01['digest_preview_button'] . '" /> ';
         $display .= '<input type="submit" name="testit" value="' . $LANG_HELLO01['btn_test'] . '" /> ';

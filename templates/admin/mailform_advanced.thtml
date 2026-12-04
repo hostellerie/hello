@@ -77,9 +77,10 @@
         </tr>
         
 
+        <tr><td><label for="test_address">{test_address_label}</label></td><td><input id="test_address" type="text" name="test_address" value="{test_address}"{xhtml}></td></tr>
         <tr>
             <td colspan="2" class="aligncenter">
-                <input type="submit" name="test_email" value="Send Test to Me" style="margin-right: 15px;"{xhtml}>
+                <input type="submit" name="test_email" value="{test_button}" style="margin-right: 15px;"{xhtml}>
                 <input type="submit" name="send_email" value="{lang_send}"{xhtml}>
                 <input type="hidden" name="mail" value="mail"{xhtml}>
                 <input type="hidden" name="{gltoken_name}" value="{gltoken}"{xhtml}>

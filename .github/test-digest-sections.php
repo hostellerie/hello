@@ -231,7 +231,27 @@ try {
         || substr_count($gallery, '<a href=') !== 2) {
         throw new RuntimeException('Unexpected MediaGallery digest rendering.');
     }
-    echo "Digest section and read-only preview tests passed.\n";
+    foreach (array('550 spam detected' => 'spam', '550 5.1.1 User unknown' => 'invalid',
+        '550 5.7.1 Message refused' => 'policy', '421 try again later' => 'temporary',
+        '550 unspecified' => 'unknown') as $diagnostic => $expected) {
+        if (HELLO_classifyDelivery($diagnostic) !== $expected) {
+            throw new RuntimeException('Incorrect delivery classification: ' . $diagnostic);
+        }
+    }
+    $policy = array('limit' => 60, 'threshold' => 3, 'pause' => 3600);
+    if (!HELLO_domainBlocked(array('attempts' => 60, 'until' => 0), $policy, 100)
+        || !HELLO_domainBlocked(array('attempts' => 1, 'until' => 101), $policy, 100)
+        || HELLO_domainBlocked(array('attempts' => 1, 'until' => 100), $policy, 100)
+        || HELLO_deliveryDomain('Name@FREE.FR') !== 'free.fr') {
+        throw new RuntimeException('Incorrect delivery domain guardrail.');
+    }
+    $headers = HELLO_testUnsubscribeHeaders(2, 'admin@example.org', 'digest');
+    if (strpos($headers['List-Unsubscribe'], '&test=1') === false
+        || HELLO_unsubscribeHash('admin@example.org', true) === HELLO_unsubscribeHash('admin@example.org', false)
+        || $headers['List-Unsubscribe-Post'] !== 'List-Unsubscribe=One-Click') {
+        throw new RuntimeException('Test unsubscribe headers must remain isolated.');
+    }
+    echo "Digest section, delivery policy and read-only preview tests passed.\n";
 } finally {
     unlink($root . '/plugins/hello');
     rmdir($root . '/plugins');

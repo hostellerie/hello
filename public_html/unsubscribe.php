@@ -52,7 +52,7 @@ if ($uid > 1 && !empty($hash)) {
     // Get user email to verify hash
     $email = DB_getItem($_TABLES['users'], 'email', "uid = $uid");
 
-    if ($email && MD5($email . "fFersh66") === $hash) {
+    if ($email && HELLO_unsubscribeHash($email, $test_mode) === $hash) {
         if ($action === 'resubscribe') {
             if (!$test_mode && $uid != 2) {
                 HELLO_setSubscription($uid, $scope, true, 'email_link', $hello_id, 'resubscribe');
