@@ -216,6 +216,26 @@ try {
             throw new RuntimeException('Preview contains a live tracking or unsubscribe endpoint.');
         }
     }
+    // Mixed selections must retain native articles alongside provider items.
+    $_PLUGINS = array('videos');
+    $GLOBALS['video_lookup_record'] = array('id' => 'abcdefghijk', 'title' => 'Selected video',
+        'url' => 'https://example.org/videos/watch.php?v=abcdefghijk',
+        'date-modified' => '2026-12-02 09:00:00', 'subtype' => 'video', 'excerpt' => 'Video excerpt');
+    $options['sources'] = array('stories', 'videos');
+    $options['selected_items'] = array('stories:one', 'videos:abcdefghijk');
+    $mixed = HELLO_emailUserTopics(true, false, $options, true);
+    if (strpos($mixed, 'Preview title') === false || strpos($mixed, 'Selected video') === false) {
+        throw new RuntimeException('Mixed digest preview lost native articles or provider items.');
+    }
+    $_PLUGINS = array();
+    $options['sources'] = array('stories');
+    // The form preview must use the same request ordering as the test send.
+    $form = file_get_contents(dirname(__DIR__) . '/admin/digest.php');
+    $render = strpos($form, 'HELLO_emailUserTopics(true, false, $options, true)');
+    $refresh = strpos($form, 'HELLO_getDigestCandidates($sources, $since');
+    if ($render === false || $refresh === false || $render >= $refresh) {
+        throw new RuntimeException('Digest preview must render before collection refresh.');
+    }
     $options['selected_items'] = array('forum:one');
     if (HELLO_emailUserTopics(true, false, $options, true) !== '') {
         throw new RuntimeException('Plugin-only selection unexpectedly includes articles.');

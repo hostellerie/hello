@@ -178,6 +178,13 @@ function HELLO_send_digest()
         }
     }
 
+    // Render the approved selection before refreshing discovery, just like
+    // the test send above. Collection providers can change request globals
+    // or permission caches; their refresh must not affect this preview.
+    $show_preview = isset($_POST['previewit']) && $valid_action && !empty($selected)
+        && count($selected) <= $digest_item_limit;
+    $preview = $show_preview ? HELLO_emailUserTopics(true, false, $options, true) : '';
+
     $failed_sources = array();
     $stories = HELLO_getDigestCandidates($sources, $since, (int) $_USER['uid'], $failed_sources);
     foreach ($failed_sources as $failed_source) {
@@ -298,12 +305,10 @@ function HELLO_send_digest()
         . 'update();'
         . '})();</script>';
 
-    if (isset($_POST['previewit']) && $valid_action && !empty($selected)
-        && count($selected) <= $digest_item_limit) {
+    if ($show_preview) {
         $display .= '<div class="hello-digest-preview">';
         $display .= '<h4>' . $LANG_HELLO01['digest_preview_title'] . '</h4>';
         $display .= '<p><strong>' . htmlspecialchars($subject, ENT_QUOTES, 'UTF-8') . '</strong></p>';
-        $preview = HELLO_emailUserTopics(true, false, $options, true);
         if ($preview === '') {
             $display .= '<p>' . $LANG_HELLO01['no_stories'] . '</p>';
         } else {
