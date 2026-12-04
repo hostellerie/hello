@@ -80,7 +80,8 @@ function plugin_autoinstall_hello($pi_name)
         'hello_links',
         'hello_subscriptions',
         'hello_subscription_events',
-        'hello_delivery'
+        'hello_delivery',
+        'hello_retry'
     );
 
     $inst_parms = array(

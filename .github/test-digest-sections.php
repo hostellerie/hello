@@ -251,6 +251,26 @@ try {
         || $headers['List-Unsubscribe-Post'] !== 'List-Unsubscribe=One-Click') {
         throw new RuntimeException('Test unsubscribe headers must remain isolated.');
     }
+    $reports = HELLO_retryParse("person@example.org | 550 spam detected\n<other@free.fr>: host mx said: 550 5.7.1 refused\ninvalid@example.org | 550 5.1.1 user unknown\nperson@example.org | 550 spam detected\nheader@example.org");
+    if (count($reports) !== 3 || $reports['person@example.org'] !== 'spam'
+        || $reports['other@free.fr'] !== 'policy' || $reports['invalid@example.org'] !== 'invalid') {
+        throw new RuntimeException('Incorrect batch rejection parsing');
+    }
+    $_CONF['site_url'] = 'https://example.org';
+    $body = '<a href="https://example.org/hello/unsubscribe.php?h=' . HELLO_unsubscribeHash('admin@example.org',false)
+        . '&amp;u=2&amp;hid=42&amp;scope=digest">Unsubscribe</a>'
+        . '<img src="https://example.org/hello/track.php?h=42&amp;u=2" />'
+        . '<a href="https://example.org/article.php?h=42">Article</a>';
+    $rebound = HELLO_retryRebind($body,42,99,2,'admin@example.org','digest');
+    if (strpos($rebound,'hid=99')===false || strpos($rebound,'track.php?h=99')===false
+        || strpos($rebound,'article.php?h=42')===false || HELLO_retryScope('retry_digest') !== 'digest') {
+        throw new RuntimeException('Retry tracking isolation failed');
+    }
+    $rows = array(array('uid'=>2,'address_hash'=>'a','state'=>'eligible'),array('uid'=>3,'address_hash'=>'b','state'=>'duplicate'));
+    if (HELLO_retrySignature($rows) !== HELLO_retrySignature(array($rows[0]))
+        || HELLO_retrySignature($rows) === HELLO_retrySignature(array())) {
+        throw new RuntimeException('Retry approval signature failed');
+    }
     echo "Digest section, delivery policy and read-only preview tests passed.\n";
 } finally {
     unlink($root . '/plugins/hello');

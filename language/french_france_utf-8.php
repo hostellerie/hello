@@ -362,6 +362,19 @@ $LANG_HELLO01 = array(
     'delivery_unavailable' => 'Journal de délivrabilité indisponible. Vérifiez les droits de la base de données.',
     'delivery_test_address' => 'Adresse email de test (facultative)',
     'delivery_invalid_address' => 'Adresse email de test invalide.',
+    'retry_title' => 'Relancer les destinataires en échec',
+    'retry_help' => 'Collez un échec par ligne sous la forme email | diagnostic SMTP ou une ligne Postfix &lt;email&gt; : diagnostic. Seuls les destinataires dont l’acceptation a été enregistrée pour cette campagne peuvent être associés. Les messages individuels sont conservés 90 jours à partir de cette version. Aucun envoi lors de l’import.',
+    'retry_unavailable' => 'La relance n’est pas disponible pour cette campagne.',
+    'retry_count' => '%d destinataires éligibles sur %d signalements associés',
+    'retry_eligible' => 'Éligible',
+    'retry_duplicate' => 'Déjà intégré à une campagne de relance',
+    'retry_unsafe' => 'Adresse invalide ou rejet non classé — non éligible',
+    'retry_missing' => 'Message original individuel indisponible',
+    'retry_unsubscribed' => 'Adresse modifiée, compte inactif ou désabonné',
+    'retry_confirm' => 'Je confirme que le problème de délivrabilité est résolu et que le contenu original reste approprié pour ces destinataires, y compris en cas de changement de droits d’accès.',
+    'retry_queue' => 'Mettre la relance ciblée en file',
+    'retry_import_result' => '%d signalements associés (dont ceux déjà importés), %d non associés.',
+    'retry_changed' => 'La relance n’a pas pu être créée ou la liste des destinataires a changé. Vérifiez-la et confirmez à nouveau.',
 );
 
 // Localization of the Admin Configuration UI

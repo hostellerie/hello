@@ -362,6 +362,19 @@ $LANG_HELLO01 = array(
     'delivery_unavailable' => 'Delivery journal unavailable. Check the database permissions.',
     'delivery_test_address' => 'Test email address (optional)',
     'delivery_invalid_address' => 'Invalid test email address.',
+    'retry_title' => 'Retry rejected recipients',
+    'retry_help' => 'Paste one failure per line as email | SMTP diagnostic, or a Postfix line &lt;email&gt;: diagnostic. Only recipients with a recorded acceptance in this campaign can be matched. Original recipient-specific bodies are kept for 90 days from submission, starting with this version. No message is sent on import.',
+    'retry_unavailable' => 'Recovery is unavailable for this campaign.',
+    'retry_count' => '%d eligible recipients out of %d matched reports',
+    'retry_eligible' => 'Eligible',
+    'retry_duplicate' => 'Already placed in a recovery campaign',
+    'retry_unsafe' => 'Invalid or unclassified rejection — not eligible',
+    'retry_missing' => 'Original recipient message unavailable',
+    'retry_unsubscribed' => 'Address changed, inactive or unsubscribed',
+    'retry_confirm' => 'I confirm that the delivery problem is resolved and the original content is still appropriate for these recipients, including any access changes.',
+    'retry_queue' => 'Queue targeted recovery',
+    'retry_import_result' => '%d matched reports (including previously imported reports), %d unmatched.',
+    'retry_changed' => 'Recovery could not be created or the eligible recipients changed. Review the list and confirm again.',
 );
 
 // Localization of the Admin Configuration UI

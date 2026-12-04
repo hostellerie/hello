@@ -241,8 +241,12 @@ function display_hello($hello_id) {
         $stats_html .= '<br/><a class="uk-button uk-button-primary" style="padding: 5px 10px; background: #28a745; color: white; text-decoration: none; border-radius: 3px; display:inline-block;" href="' . $_CONF['site_admin_url'] . '/plugins/hello/read_email.php?mode=campaign_opens&amp;hello_id=' . $hello_id . '">' . $LANG_HELLO01['crm_view_opens'] . '</a>';
     }
     $stats_html .= '</div>';
+    if ($objet_cherche && !HELLO_isRetryKind($objet_cherche['kind']) && !$isPreparing) {
+        $stats_html .= '<p><a class="hello-action" href="' . $_CONF['site_admin_url']
+            . '/plugins/hello/read_email.php?mode=retry&amp;hello_id=' . $hello_id . '">' . $LANG_HELLO01['retry_title'] . '</a></p>';
+    }
     
-    if ($objet_cherche && $objet_cherche['kind'] === 'digest') {
+    if ($objet_cherche && in_array($objet_cherche['kind'], array('digest','retry_digest'), true)) {
         if (!$isPreparing) {
             $content = htmlspecialchars($content, ENT_QUOTES, 'UTF-8');
         }
@@ -497,6 +501,50 @@ function HELLO_getListField_user_emails($fieldname, $fieldvalue, $A, $icon_arr) 
     }
 }
 
+/** Recovery workspace: import first, preview, then explicitly approve. */
+function display_retry($original, $campaign)
+{
+    global $_CONF, $LANG_HELLO01;
+    $esc = function($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
+    $url = $_CONF['site_admin_url'] . '/plugins/hello/read_email.php';
+    $out = '<p><a href="' . $url . '?mode=view&amp;hello_id=' . $original . '">&laquo; ' . $LANG_HELLO01['back_to_campaign'] . '</a></p>';
+    $out .= '<h3>' . $LANG_HELLO01['retry_title'] . ' #' . $original . '</h3><p>' . $LANG_HELLO01['retry_help'] . '</p>';
+    if (!HELLO_retryReady() || !HELLO_deliveryReady()) {
+        return $out . COM_showMessageText($LANG_HELLO01['delivery_unavailable'],'warning');
+    }
+    if (HELLO_isRetryKind($campaign['kind']) || (int)$campaign['status'] === 2) {
+        return $out . COM_showMessageText($LANG_HELLO01['retry_unavailable'],'warning');
+    }
+    $rows = HELLO_retryCandidates($original,HELLO_retryScope($campaign['kind']));
+    $eligible = 0;
+    foreach ($rows as $row) { if ($row['state']==='eligible') { $eligible++; } }
+    $token = '<input type="hidden" name="' . CSRF_TOKEN . '" value="' . SEC_createToken() . '" />';
+    $hidden = $token . '<input type="hidden" name="hello_id" value="' . $original . '" /><input type="hidden" name="mode" value="retry" />';
+    $out .= '<form method="post" action="' . $url . '">' . $hidden
+        . '<textarea name="retry_reports" rows="8" style="width:100%" placeholder="person@example.org | 550 spam detected"></textarea>'
+        . '<p><button name="retry_import" value="1">' . $LANG_HELLO01['delivery_import'] . '</button></p></form>';
+    $out .= '<h3>' . sprintf($LANG_HELLO01['retry_count'], $eligible,count($rows)) . '</h3>';
+    $out .= '<div style="overflow:auto"><table class="admin-list-table"><thead><tr><th>UID</th><th>Email</th><th>'
+        . $LANG_HELLO01['delivery_reported'] . '</th><th>' . $LANG_HELLO01['delivery_state'] . '</th></tr></thead><tbody>';
+    foreach ($rows as $row) {
+        $out .= '<tr><td>' . (int)$row['uid'] . '</td><td>' . $esc($row['email']) . '</td><td>'
+            . $esc($row['rejection']) . '</td><td>' . $LANG_HELLO01['retry_' . $row['state']];
+        if ((int)$row['retry_id']>0) {
+            $out .= ' <a href="' . $url . '?mode=view&amp;hello_id=' . (int)$row['retry_id'] . '">#' . (int)$row['retry_id'] . '</a>';
+        }
+        $out .= '</td></tr>';
+    }
+    $out .= '</tbody></table></div>';
+    if ($eligible > 0) {
+        $out .= '<form method="post" action="' . $url . '">' . $hidden
+            . '<input type="hidden" name="retry_count" value="' . $eligible . '" />'
+            . '<input type="hidden" name="retry_signature" value="' . HELLO_retrySignature($rows) . '" />'
+            . '<p><label><input type="checkbox" name="retry_confirm" value="1" required /> ' . $LANG_HELLO01['retry_confirm'] . '</label></p>'
+            . '<p><button name="retry_queue" value="1">' . $LANG_HELLO01['retry_queue'] . '</button></p></form>';
+    }
+    return $out;
+}
+
 // MAIN
 
 $mode = '';
@@ -551,7 +599,40 @@ if ($mode == 'pause' || $mode == 'resume' || $mode == 'stop') {
     exit;
 }
 
-if ($mode == 'view' || $mode == 'edit') {
+if ($mode === 'retry') {
+    $hello_id = isset($_REQUEST['hello_id']) ? (int) $_REQUEST['hello_id'] : 0;
+    $result = DB_query("SELECT subject,kind,status FROM {$_TABLES['hello']} WHERE hello_id=$hello_id",1);
+    $campaign = $result && DB_numRows($result) ? DB_fetchArray($result) : null;
+    if (!$campaign || HELLO_isRetryKind($campaign['kind']) || (int)$campaign['status']===2
+        || ($campaign['kind']==='digest' && !SEC_hasRights('user.mail'))) {
+        $display .= hello_admin_menu($LANG_HELLO01['retry_title'],$LANG_HELLO01['inst_read']);
+        $display .= COM_showMessageText($LANG_HELLO01['retry_unavailable'],'warning');
+    } else {
+        $notice = '';
+        if ($_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['retry_import']) || isset($_POST['retry_queue']))) {
+            if (!SEC_checkToken()) { exit; }
+            if (HELLO_retryReady() && HELLO_deliveryReady()) {
+                if (isset($_POST['retry_import'])) {
+                    $raw = isset($_POST['retry_reports']) && is_string($_POST['retry_reports']) ? $_POST['retry_reports'] : '';
+                    if (strlen($raw)<=250000) {
+                        $counts=HELLO_retryImport($hello_id,$raw);
+                        $notice=COM_showMessageText(sprintf($LANG_HELLO01['retry_import_result'],$counts[0],$counts[1]),'success');
+                    }
+                } elseif (isset($_POST['retry_confirm'],$_POST['retry_count'],$_POST['retry_signature'])
+                    && is_string($_POST['retry_signature'])) {
+                    $retry=HELLO_retryCreate($hello_id,$campaign,(int)$_POST['retry_count'],$_POST['retry_signature']);
+                    if ($retry>0) {
+                        echo COM_refresh($_CONF['site_admin_url'].'/plugins/hello/read_email.php?mode=view&hello_id='.$retry);
+                        exit;
+                    }
+                    $notice=COM_showMessageText($LANG_HELLO01['retry_changed'],'warning');
+                }
+            }
+        }
+        $display .= hello_admin_menu($LANG_HELLO01['retry_title'],$LANG_HELLO01['inst_read']);
+        $display .= $notice . display_retry($hello_id,$campaign);
+    }
+} else if ($mode == 'view' || $mode == 'edit') {
     $hello_id = (int) $_REQUEST['hello_id'];
     $display .= hello_admin_menu($LANG_HELLO01['read_email'], $LANG_HELLO01['inst_read']);
     $display .= display_hello($hello_id);

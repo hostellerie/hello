@@ -44,6 +44,7 @@ $pi_name    = 'hello';
 $_TABLES['hello']               = $_DB_table_prefix . 'hello';
 $_TABLES['hello_queue']    = $_DB_table_prefix . 'hello_queue';
 $_TABLES['hello_delivery'] = $_DB_table_prefix . 'hello_delivery';
+$_TABLES['hello_retry'] = $_DB_table_prefix . 'hello_retry';
 $_TABLES['hello_stats']    = $_DB_table_prefix . 'hello_stats';
 $_TABLES['hello_urls_clicked'] = $_DB_table_prefix . 'hello_urls_clicked';
 $_TABLES['hello_links'] = $_DB_table_prefix . 'hello_links';
@@ -172,7 +173,7 @@ function plugin_autouninstall_hello ()
 {
     $out = array (
         /* give the name of the tables, without $_TABLES[] */
-        'tables' => array('hello', 'hello_queue', 'hello_stats', 'hello_urls_clicked', 'hello_links', 'hello_subscriptions', 'hello_subscription_events', 'hello_delivery'),
+        'tables' => array('hello', 'hello_queue', 'hello_stats', 'hello_urls_clicked', 'hello_links', 'hello_subscriptions', 'hello_subscription_events', 'hello_delivery', 'hello_retry'),
         /* give the full name of the group, as in the db */
         'groups' => array('hello Admin'),
         /* give the full name of the feature, as in the db */
@@ -761,6 +762,7 @@ function HELLO_prepareDigestQueue()
 }
 
 require_once __DIR__ . '/delivery.inc';
+require_once __DIR__ . '/retry.inc';
 
 function HELLO_send_hello($manual = false) {
     global $_TABLES;
@@ -780,10 +782,11 @@ function HELLO_send_hello($manual = false) {
 function HELLO_sendQueue($manual = false) {
     global $_CONF, $_TABLES, $_USER, $LANG_HELLO01, $_HE_CONF;
 
-    if (!HELLO_deliveryReady()) {
+    if (!HELLO_deliveryReady() || !HELLO_retryReady()) {
         COM_errorLog('Hello: delivery journal unavailable; queue paused.');
         return null;
     }
+    HELLO_retryPurge();
     $policy = HELLO_deliveryPolicy();
     $domain_state = HELLO_deliveryState($policy);
     if ($domain_state === false) {
@@ -862,26 +865,34 @@ function HELLO_sendQueue($manual = false) {
         $uid = isset($A['uid']) ? (int)$A['uid'] : 0;
         $hello_id = isset($A['hello_id']) ? (int)$A['hello_id'] : 0;
         $hash = MD5($destinataire."fFersh66");
-        if (isset($A['hello_kind']) && $A['hello_kind'] === 'digest' && !isset($digest_preview_checked[$hello_id])) {
+        if (isset($A['hello_kind']) && in_array($A['hello_kind'], array('digest','retry_digest'), true) && !isset($digest_preview_checked[$hello_id])) {
             $digest_preview_checked[$hello_id] = true;
             if (!HELLO_archiveDigestPreview($hello_id)) {
                 COM_errorLog('Hello: unable to archive digest preview for campaign ' . $hello_id);
             }
         }
-        $unsubscribe_scope = (isset($A['hello_kind']) && $A['hello_kind'] === 'digest')
-            ? 'digest'
-            : 'campaign';
+        $unsubscribe_scope = HELLO_retryScope($A['hello_kind']);
+        $is_retry = HELLO_isRetryKind($A['hello_kind']);
+        if ($is_retry && !HELLO_retryEligible($uid, $destinataire, $unsubscribe_scope)) {
+            DB_query("DELETE FROM {$_TABLES['hello_queue']} WHERE id=" . (int) $A['id']);
+            continue;
+        }
         $unsubscribe_url = $_CONF['site_url'] . '/hello/unsubscribe.php?h=' . $hash
             . '&u=' . $uid . '&hid=' . $hello_id . '&scope=' . $unsubscribe_scope;
         
         // --- 1. Variable Replacement ---
-        if ($uid > 1) {
+        if (!$is_retry && $uid > 1) {
             $userinfo = DB_fetchArray(DB_query("SELECT username, fullname FROM {$_TABLES['users']} WHERE uid = $uid"));
             $username = $userinfo['username'];
             $fullname = empty($userinfo['fullname']) ? $userinfo['username'] : $userinfo['fullname'];
             $message = str_replace(array('[USERNAME]', '[FULLNAME]'), array($username, $fullname), $message);
         }
         
+        if (!$is_retry && !HELLO_retrySnapshot($A, $message)) {
+            COM_errorLog('Hello: unable to archive recipient message; stopping batch.');
+            break;
+        }
+
         // --- 2. URL Rewriting for Clicks ---
         // Store destinations server-side and expose only a short opaque token.
         // This avoids long Base64 redirect URLs that can look suspicious to

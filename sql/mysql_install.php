@@ -150,4 +150,20 @@ $_SQL[] = "CREATE TABLE IF NOT EXISTS {$_TABLES['hello_delivery']} (
         KEY recorded (recorded)
     ) ENGINE=MyISAM";
 
+$_SQL[] = "CREATE TABLE IF NOT EXISTS {$_TABLES['hello_retry']} (
+        original_id int NOT NULL,
+        uid int NOT NULL,
+        address_hash char(64) CHARACTER SET ascii NOT NULL,
+        sender varchar(100) NOT NULL default '',
+        subject varchar(100) NOT NULL default '',
+        priority tinyint NOT NULL default 0,
+        body MEDIUMBLOB NULL,
+        archived int unsigned NOT NULL default 0,
+        rejection varchar(24) NOT NULL default '',
+        retry_id int NOT NULL default 0,
+        PRIMARY KEY (original_id,uid,address_hash),
+        KEY retry_id (retry_id),
+        KEY archived (archived)
+    ) ENGINE=MyISAM";
+
 ?>
