@@ -530,6 +530,39 @@ subscriber personal detail
 
 ---
 
+## 11A. Community-oriented communication management
+
+**Direction agreed on 24 December 2026; incremental roadmap item, not a new standalone community-management product or a release blocker.**
+
+Hello should progressively evolve its existing Subscribers administration toward a **Community** view: a communication-oriented overview of the site's native members, their mailing eligibility and their engagement. This is an extension of existing subscriber management, not a second account directory, identity manager, CRM or general-purpose community platform.
+
+### Ownership boundaries
+
+- Geeklog Core owns accounts, authentication, profiles, permissions, account creation, recovery and deletion. Hello reads native account information through supported APIs and preserves the existing ownership and authorization boundaries.
+- Hello owns mailing eligibility and subscription preferences within its scopes, communication history, consent-aware recipient selection, delivery diagnostics and communication campaigns.
+- Gift remains responsible for gift campaigns and their acquisition/activation measurements. Optional integrations use documented public services only; neither plugin depends on the other or duplicates the other's measurements.
+- External or historical mailing lists remain distinct from native membership records. Use existing CMS import or migration tools for occasional account migrations, with appropriate authorization, deduplication and consent checks; do not create accounts silently or infer mailing consent from membership.
+
+### Incremental scope
+
+Start with the current subscriber manager and existing recorded data. Add only indicators and recipient filters that support a concrete communication action:
+
+- native member count, eligible newsletter/digest subscribers and subscription breakdown;
+- recent registrations and, if reliable native activity evidence exists, recent active/inactive members using clearly documented time windows and definitions;
+- communication history, delivery failures and relevant opt-outs;
+- segments for new members, existing eligible subscribers, members eligible for reactivation and other explicitly justified communication needs;
+- authorized, previewable recipient selection for Hello campaigns; retain explicit approval for editorial sends.
+
+Do not treat an email open, a missing statistic or a recent account as proof of membership activity or identity. Use unknown/not available when the underlying CMS or plugin cannot supply trustworthy evidence. Do not enable tracking merely to populate the view; prefer existing aggregate information, minimize personal data and preserve retention and access controls. Show counts and eligibility separately; recheck current eligibility at sending time. Respect separate scopes for transactional and editorial messages (§9A and §11).
+
+### Validation and limits
+
+Audit the existing subscriber manager and native user APIs first; identify gaps from actual communication workflows. Deliver small improvements within Hello only when they demonstrably help those workflows. Test accuracy, permissions, opt-outs, account deletion, site isolation and no regression in existing subscriber administration or mail delivery. Defer advanced lifecycle management, generalized scoring/tagging, detailed CRM features and standalone community-management functionality unless a recurring unmet need justifies them.
+
+The same product boundary can guide a future native implementation for WordPress; do not assume identical CMS account or activity APIs.
+
+---
+
 ## 12. Campaign statistics API
 
 Create normalized internal/public statistics helpers instead of requiring consumers to read Hello tables.
@@ -919,6 +952,7 @@ Hello must treat `excerpt`, `image`, source label and date as optional presentat
 30. Add queue-control services.
 31. Add live-send service only after permissions/audit review.
 31a. Implement and qualify the trusted transactional enqueue/status/cancel service defined in §9A, reusing the queue and quota controls; evaluate optional shared-budget coordination separately.
+31b. Audit current subscriber administration for the communication-oriented Community view (§11A); prioritize only demonstrated gaps and do not make this exploratory extension a release blocker.
 
 ### P5 — Documentation and compatibility
 
