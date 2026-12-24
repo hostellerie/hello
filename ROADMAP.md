@@ -563,6 +563,27 @@ The same product boundary can guide a future native implementation for WordPress
 
 ---
 
+## 11B. Independent communication preferences and new Gift notifications
+
+**Direction approved on 24 December 2026 — future scope, no release assignment or implementation yet.** Manage the following four communication categories through a consistent, site-local member preference interface, shared in purpose with a future Hello for WordPress:
+
+| Category | Eligibility and behavior |
+|---|---|
+| Gift announcements | Separate voluntary opt-in to be notified when a new digital gift becomes available; default unchecked. |
+| Newsletter | Maintain its own subscription and unsubscribe preference (preserve the existing campaign/admin mailing scope and its history). |
+| Digest | Maintain its own subscription and unsubscribe preference, independently from newsletter and Gift. |
+| Transactional messages | Classify and manage separately under §9A. Necessary account/security/service messages are not newsletter subscriptions; permit preferences for optional service notifications where appropriate, without suppressing necessary messages or using the category for promotional mail. |
+
+Membership and all newsletter/digest/Gift subscription states remain independent. Never automatically enroll a member because they register, recover a gift or subscribe to another category. A new gift announcement is promotional/editorial, not transactional. Apply the appropriate subscription eligibility at queueing and again before delivery, scoped unsubscribe, applicable global suppressions and the shared queue limits. Preserve previous opt-outs; migrations must not infer a new Gift opt-in from a newsletter or digest subscription. Record changes in the existing append-only subscription event model, including origin and date; offer a clear view of current individual preferences. Keep optional tracking disabled where not appropriate.
+
+### Optional Gift integration
+
+Gift may offer a clear, unchecked “Notify me by email when a new gift is available” choice on the authenticated member gift page, without conditioning access or recovery on this choice. Hello owns the preference, its history and delivery. Expose narrowly authorized, site- and member-scoped public operations for reading/updating the Gift preference and, when explicitly configured/approved, requesting a new-gift announcement using a stable campaign/event reference. Names and implementation are to be designed; no direct cross-plugin table access. The recipient set and unsubscribe link must target the Gift scope, not the broader newsletter. Deduplicate repeated publication events and keep announcements distinct from transactional service email. Default to explicit approval and no automatic live send unless an administrator has explicitly opted into a dedicated, reviewed mode. Gift works normally without Hello or a compatible communication service; hide the optional subscription action when no provider is available.
+
+Qualification: independent unsubscribe/resubscribe, no implicit opt-in, existing consent migration, multiple gifts/sources, repeated events, missing provider, permission/CSRF checks, cancellations and queue limits, transactional-vs-editorial eligibility, native member identity and account deletion. This is incremental work, not a reason to block current release candidates.
+
+---
+
 ## 12. Campaign statistics API
 
 Create normalized internal/public statistics helpers instead of requiring consumers to read Hello tables.
