@@ -400,6 +400,42 @@ The exact service names and implementation mechanism should be aligned with Geek
 
 ---
 
+## 9A. Transactional message queue for trusted plugins
+
+**Status: approved roadmap addition for 2.3.0 (24 December 2026); implementation and qualification pending.** Extend the existing Hello queue rather than introducing another mail delivery engine. A plugin may request delivery of a specific message without creating a newsletter campaign or depending on Hello for its normal individual CMS mail operations.
+
+Typical use cases include large batches of explicitly authorized account invitations, account lifecycle notifications and private service notifications. The originating plugin owns the business action, recipient eligibility, content, purpose and any activation links. Hello owns queueing, throttling, transport, retry policy and delivery diagnostics.
+
+### Public service contract (proposed)
+
+Use the existing trusted Geeklog service boundary, preferably `PLG_invokeService()` where supported. Illustrative operations (names are not frozen):
+
+- `hello.enqueue_transactional` — submit an individual message or bounded batch, accepting an authenticated source identity, recipient, rendered subject/body, priority, expiry time and a caller-provided idempotency key.
+- `hello.get_transactional_status` — return authorized, source-scoped status for an opaque queue reference or batch, without disclosing unrelated recipients or message bodies.
+- `hello.cancel_transactional` — cancel pending work belonging to the authorized source; cancellation cannot retract a message already submitted to the transport.
+
+Reject unauthorized callers, invalid recipients, expired requests and unsafe headers. No anonymous endpoint or general-purpose relay. Separate high-risk send permission from read-only status; enforce site and source isolation, including for batch requests. A repeated or concurrent request with the same source/site/idempotency key must not create another queued message; do not claim exactly-once inbox delivery when a transport outcome is uncertain.
+
+### Delivery and quotas
+
+- Reuse the authoritative queue processor, per-execution limit, hourly cap, per-recipient-domain guardrails, cooldowns and delivery diagnostics; count both campaign and transactional submissions against the same applicable budgets. No priority, manual action or retry may bypass the configured safety limits.
+- Allow explicit priorities for time-sensitive transactional work while preserving fair progress for ordinary campaigns. Bound batch size, use lock-safe processing, prevent overlapping workers from overshooting limits, and expire stale messages before submission.
+- Distinguish queued, submitted/accepted by transport, deferred, failed, expired, cancelled and unknown outcomes. Retries must be bounded and safe; do not retry expired activation messages, or automatically resend on uncertain transport acceptance. Transport acceptance is not proof of final delivery.
+- Evaluate an optional, explicitly configured shared sending budget across sites sharing a mail-provider quota. Default to existing site isolation; coordinate only quota counters/locks within the configured scope, never recipient data or campaign content across sites. Document deployment constraints and fail safely when a shared limit cannot be enforced.
+
+### Consent, privacy and independence
+
+- Distinguish genuine transactional/service mail from editorial or promotional communication. A source must not relabel a marketing campaign as transactional to evade subscription preferences; an invitation with promotional content must use the applicable campaign eligibility and unsubscribe path.
+- Do not apply newsletter unsubscribe links, open pixels or click rewriting to genuine transactional messages by default. Marketing consent and membership are independent. Do not expose activation/recovery secrets in status, diagnostic or administrative logs; minimize and expire stored recipient data and sensitive message bodies, and respect deletion requests and retention settings.
+- Callers remain independent: use native mail for individual essential operations when Hello is absent; bulk operations requiring a controlled queue must be deferred or explicitly disabled rather than silently falling back to an unthrottled mail loop. Never silently duplicate a submission through fallback after an ambiguous result.
+- Preserve existing campaign/digest workflows, explicit editorial approval and existing schema upgrades. No direct SQL into another plugin and no forced dependency on a specific caller.
+
+### Qualification
+
+Add tests for authorized and rejected service calls, repeated/concurrent submissions, bulk queueing, expiry, priorities, aggregate and per-domain quota compliance across campaign and transactional jobs, retry/cancellation, absent Hello, privacy, source/site isolation, optional shared-quota coordination and existing campaign/digest regressions. Report actual supported environments; test with a local mail capture service before any live mailing.
+
+---
+
 ## 10. Connector readiness
 
 Hello 2.3.0 should prepare safe capabilities for the future Geeklog Connector without adding ChatGPT-specific code.
@@ -882,6 +918,7 @@ Hello must treat `excerpt`, `image`, source label and date as optional presentat
 29. Add administrator test service.
 30. Add queue-control services.
 31. Add live-send service only after permissions/audit review.
+31a. Implement and qualify the trusted transactional enqueue/status/cancel service defined in §9A, reusing the queue and quota controls; evaluate optional shared-budget coordination separately.
 
 ### P5 — Documentation and compatibility
 
@@ -908,6 +945,7 @@ Hello 2.3.0 should be considered ready when:
 - Hub integration is optional and does not create direct dependencies;
 - campaign statistics are available through a normalized helper/service;
 - queue controls use an authoritative internal implementation;
+- the trusted transactional queue service is documented and qualified, with separate delivery semantics, consent boundaries, source/site isolation, idempotency, expiry and shared applicable quotas; optional cross-site quota coordination is evaluated and its supported scope documented;
 - draft, test and live send are separate operations;
 - personal subscriber data is not exposed by generic statistics services;
 - the plugin can be safely consumed by a future provider-neutral Connector;
@@ -917,4 +955,4 @@ Hello 2.3.0 should be considered ready when:
 
 ## Design rule
 
-> **Hello owns communication. It consumes shared Geeklog content and optional Hub context, then manages campaign drafting, queueing, delivery, unsubscribe handling and engagement statistics. It must not become the relationship graph, marketing profile store, external API gateway or AI layer.**
+> **Hello owns communication. It consumes shared Geeklog content and optional Hub context, then manages campaign drafting, queueing, delivery, unsubscribe handling and engagement statistics, and provides controlled transactional delivery for trusted plugins. It must not become the relationship graph, marketing profile store, external API gateway or AI layer.**
