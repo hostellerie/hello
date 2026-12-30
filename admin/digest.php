@@ -80,7 +80,8 @@ function HELLO_send_digest()
 
     $digest_item_limit = HELLO_getDigestItemLimit();
 
-    $display = '';
+    $display = HELLO_domainWarning();
+    $confirmation = '';
 
     if ($_CONF['emailstories'] != 1) {
         $display .= '<p>' . $LANG_HELLO01['not_enabled1'] . '</p>' . LB;
@@ -157,10 +158,16 @@ function HELLO_send_digest()
         'promote_private' => isset($_POST['promote_private']),
     );
 
+    $selection = HELLO_domainSelection($_POST);
+    if ($selection !== false) {
+        $options = array_merge($options, $selection);
+    }
     $is_action = isset($_POST['sendit']) || isset($_POST['testit']) || isset($_POST['previewit']);
     $valid_action = $is_action && SEC_checkToken();
     if ((isset($_POST['sendit']) || isset($_POST['testit'])) && $valid_action) {
-        if (empty($selected)) {
+        if ($selection === false) {
+            $display .= COM_showMessageText($LANG_HELLO01['domain_invalid'], 'warning');
+        } elseif (empty($selected)) {
             $display .= COM_showMessageText($LANG_HELLO01['digest_select_one'], 'warning');
         } elseif (count($selected) > $digest_item_limit) {
             $display .= COM_showMessageText(
@@ -170,13 +177,37 @@ function HELLO_send_digest()
         } elseif (isset($_POST['testit'])) {
             if (!COM_isEmail($test_address)) {
                 $display .= COM_showMessageText($LANG_HELLO01['delivery_invalid_address'], 'warning');
+            } elseif (HELLO_domainSuspended($test_address)) {
+                $display .= HELLO_domainWarning();
             } else {
                 $options['test_address'] = $test_address;
                 $display .= HELLO_emailUserTopics(true, true, $options);
             }
         } else {
-            $display .= HELLO_emailUserTopics(true, false, $options);
-            return $display;
+            $prefs = isset($_TABLES['user_attributes']) ? $_TABLES['user_attributes'] : $_TABLES['userprefs'];
+            $res = DB_query("SELECT DISTINCT u.uid,u.email FROM {$_TABLES['users']} u INNER JOIN $prefs p ON p.uid=u.uid"
+                . " WHERE u.uid > 1 AND u.status=3 AND u.email<>'' AND p.emailfromadmin=1"
+                . " AND NOT EXISTS (SELECT 1 FROM {$_TABLES['hello_subscriptions']} hs WHERE hs.uid=u.uid AND hs.scope='digest' AND hs.subscribed=0)", 1);
+            if (!$res) {
+                return $display . COM_showMessageText($LANG_HELLO01['digest_prepare_error'], 'error');
+            }
+            $emails = array();
+            $recipients = array();
+            while ($row = DB_fetchArray($res)) {
+                $emails[] = $row['email'];
+                $recipients[] = $row['uid'] . ':' . $row['email'];
+            }
+            $counts = HELLO_domainCounts($emails, $selection);
+            $confirmation = HELLO_domainConfirmation($options, $recipients);
+            $display .= HELLO_domainCountsHtml($counts);
+            if ($counts['final'] === 0) {
+                $display .= COM_showMessageText($LANG_HELLO01['domain_empty'], 'warning');
+                $confirmation = '';
+            } elseif (isset($_POST['domain_confirm']) && is_string($_POST['domain_confirm'])
+                && hash_equals($confirmation, $_POST['domain_confirm'])) {
+                $display .= HELLO_emailUserTopics(true, false, $options);
+                return $display;
+            }
         }
     }
 
@@ -281,13 +312,15 @@ function HELLO_send_digest()
         . $LANG_HELLO01['digest_promote_private'] . '</strong></label><br />'
         . $LANG_HELLO01['digest_promote_private_help'] . '</p>';
     $display .= '<h3>4. ' . $LANG_HELLO01['digest_send_step'] . '</h3>';
+    $display .= HELLO_domainFields($_POST);
+    $display .= '<input type="hidden" name="domain_confirm" value="' . htmlspecialchars($confirmation, ENT_QUOTES, 'UTF-8') . '" />';
     if (!empty($stories)) {
         $display .= '<p><label for="test_address">' . $LANG_HELLO01['delivery_test_address'] . '</label> '
             . '<input type="text" id="test_address" name="test_address" value="' . htmlspecialchars($test_address, ENT_QUOTES, 'UTF-8') . '" /></p>';
         $display .= '<div class="hello-actions">';
         $display .= '<input type="submit" name="previewit" value="' . $LANG_HELLO01['digest_preview_button'] . '" /> ';
         $display .= '<input type="submit" name="testit" value="' . $LANG_HELLO01['btn_test'] . '" /> ';
-        $display .= '<input type="submit" name="sendit" value="' . $LANG_HELLO01['digest_queue_button'] . '" />';
+        $display .= '<input type="submit" name="sendit" value="' . ($confirmation !== '' ? $LANG_HELLO01['domain_confirm'] : $LANG_HELLO01['digest_queue_button']) . '" />';
         $display .= '</div>';
     }
 
