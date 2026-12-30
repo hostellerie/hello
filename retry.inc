@@ -171,6 +171,7 @@ function HELLO_retryCandidates($original, $scope)
         if ((int) $row['retry_id'] > 0) { $state = 'duplicate'; }
         elseif (!in_array($row['rejection'],array('spam','policy','temporary'),true)) { $state = 'unsafe'; }
         elseif (empty($row['has_body'])) { $state = 'missing'; }
+        elseif (HELLO_domainSuspended((string) $row['email'])) { $state = 'suspended'; }
         elseif (HELLO_retryHash((string) $row['email']) !== $row['address_hash']
             || !HELLO_retryEligible($row['uid'], $row['email'], $scope)) { $state = 'unsubscribed'; }
         $row['state'] = $state;
@@ -241,6 +242,7 @@ function HELLO_retryCreate($original,$campaign,$expected,$signature)
         $retry = (int) DB_insertId();
         if ($retry <= 0) { return 0; }
         foreach ($rows as $row) {
+            if (HELLO_domainSuspended($row['email'])) { throw new RuntimeException('Retry domain suspended'); }
             $uid = (int) $row['uid'];
             $hash = $row['address_hash'];
             $res = DB_query("SELECT sender,subject,priority,body FROM {$_TABLES['hello_retry']}
