@@ -9,3 +9,9 @@ Completed (not yet tested): strict exact-domain parser and selection helpers, gl
 Next: wire campaign and digest forms, counts and explicit confirmation; preserve selection in async digest options; reject invalid filters; distinguish suspended test sends; audit retry and manual pages; verify config validation against Geeklog; add automated tests, lint, version metadata, documentation and distribution workflow; verify ZIP and SHA-256; record status in hostellerie/todo.
 
 Important: existing queued suspended recipients must remain pending, without attempts or telemetry errors; excluded new recipients must not enter the queue; global suspension wins. Preserve tracking, unsubscribe, digest cursor and existing retry safeguards. Update this checkpoint at each coherent development milestone with actual tests, remaining issues and next action.
+
+## Checkpoint 2026-12-30 — d45cba5
+
+Campaign and digest controls, audience counts, explicit confirmation fingerprints, test-address suspension checks, and asynchronous digest filtering committed. The digest options already persist via JSON; filtered rows advance the existing UID cursor. Campaign filters are applied before queue insertion. No PHP lint or integration tests have been executed yet.
+
+Next action: audit confirmation round trips (campaign POST changes and editor normalization), digest eligibility counts versus actual generated content and changing audience, and existing queue preservation. Verify configuration validation and direct-send call sites, retry behavior and manual admin warning. Add unit tests and CI, update version metadata and docs, build and verify ZIP/SHA-256. Do not deploy until these checks pass. No merge or release.
