@@ -410,8 +410,6 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
               'text' => $queue_label),
         array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/bounces.php',
               'text' => $LANG_HELLO01['bounces']),
-        array('url'  => $_CONF['site_admin_url'] . '/configuration.php?conf_group=hello',
-              'text' => $LANG_HELLO01['configuration']),
         array('url'  => $_CONF['site_admin_url'] . '/plugins/hello/help.php',
               'text' => $LANG_HELLO01['help_label'])
     );
@@ -423,15 +421,13 @@ function hello_admin_menu($title = '', $instructions = '', $icon = '') {
         )));
     }
 
-    // Add CSRF token for config form submission ? No, ADMIN_createMenu generates anchor links.
-    // Wait, the configuration link in Geeklog admin might need to be a POST if it's the config page.
-    // Actually, GET /configuration.php?conf_group=hello works fine in Geeklog!
     
     if (empty($icon)) {
         $icon = $_CONF['site_admin_url'] . '/plugins/hello/images/hello.png';
     }
     
     $display .= ADMIN_createMenu($menu_arr, $instructions, $icon);
+    $display .= HELLO_configurationForm('hello', $LANG_HELLO01['configuration']);
     $warning = HELLO_mailEncodingWarning();
     if ($warning !== '') {
         $display .= '<details class="hello-details"><summary>' . $LANG_HELLO01['encoding_warning_title'] . ' &#9888;</summary>' . $warning . '</details>';
@@ -511,9 +507,7 @@ function HELLO_mailEncodingWarning()
         htmlspecialchars($site_charset, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         htmlspecialchars($mail_charset, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</p>';
     if (SEC_inGroup('Root')) {
-        $message .= '<p><a href="' . htmlspecialchars($_CONF['site_admin_url']
-            . '/configuration.php?conf_group=Core', ENT_QUOTES, 'UTF-8') . '">'
-            . $LANG_HELLO01['encoding_warning_link'] . '</a></p>';
+        $message .= HELLO_configurationForm('Core', $LANG_HELLO01['encoding_warning_link']);
     }
 
     return COM_showMessageText($message, $LANG_HELLO01['encoding_warning_title']);
