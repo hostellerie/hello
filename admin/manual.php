@@ -58,6 +58,12 @@ function HELLO_count_hello () {
     $sql = "SELECT COUNT(*) FROM {$_TABLES['hello_queue']} q "
          . "INNER JOIN {$_TABLES['hello']} h ON q.hello_id = h.hello_id "
          . "WHERE q.creation <= " . $heure_script . " AND h.status = 0";
+    $domains = HELLO_suspendedDomains();
+    if ($domains === false) { $sql .= ' AND 1=0'; }
+    elseif ($domains) {
+        $quoted = array_map(function ($domain) { return "'" . DB_escapeString($domain) . "'"; }, $domains);
+        $sql .= " AND LOWER(TRIM(SUBSTRING_INDEX(q.destinataire, '@', -1))) NOT IN (" . implode(',', $quoted) . ")";
+    }
     $result = DB_query($sql);
     $row = DB_fetchArray($result);
     $hellos = (int) $row[0];
@@ -65,7 +71,7 @@ function HELLO_count_hello () {
     $total_queue = (int) DB_count($_TABLES['hello_queue'], '1', '1');
     $paused_or_future = $total_queue - $hellos;
     
-    $retval = '<p>' . $LANG_HELLO01['manual_intro'] . '</p>';
+    $retval = HELLO_domainWarning() . '<p>' . $LANG_HELLO01['manual_intro'] . '</p>';
     $retval .= '<p><strong>' . $hellos . ' ' . $LANG_HELLO01['email_schedule'] . '</strong> ' . $LANG_HELLO01['ready_to_send'] . '</p>';
     
     if ($paused_or_future > 0) {
