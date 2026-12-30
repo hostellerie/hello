@@ -33,6 +33,17 @@
 
 // Language for plugin users
 $LANG_HELLO01 = array(
+    'domain_invalid' => 'Invalid domain filter or suspension configuration. No message sent.',
+    'domain_suspended' => 'Suspended domains: %s. No email will be sent to these domains.',
+    'domain_config' => 'Hello configuration',
+    'domain_filter' => 'Recipient domain filter',
+    'domain_all' => 'All authorized domains',
+    'domain_exclude' => 'Exclude listed domains',
+    'domain_include' => 'Only listed domains',
+    'domain_list' => 'Domains',
+    'domain_empty' => 'No eligible recipients after filtering.',
+    'domain_counts' => 'Eligible: %d; globally excluded: %d; additionally excluded: %d; final: %d.',
+    'domain_confirm' => 'Confirm recipients and queue',
     'encoding_warning_title' => 'Email encoding configuration',
     'encoding_warning_locale' => 'The current server locale may damage accented characters or emojis in email subjects, or the requested UTF-8 locale is not active. Choose an installed UTF-8 locale in Geeklog (for example en_GB.UTF-8 or fr_FR.UTF-8).',
     'encoding_warning_site' => 'The site is not using UTF-8. Verify the site language, character set and database encoding before migrating to UTF-8.',
@@ -420,6 +431,7 @@ $LANG_configsections['hello'] = array(
 );
 
 $LANG_confignames['hello'] = array(
+    'suspended_domains' => 'Suspended email domains',
     'max_email' => 'Emails per batch',
     'hourly_limit' => 'Hourly limit',
     'track_clicks' => 'Click tracking',
