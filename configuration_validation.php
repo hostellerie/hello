@@ -39,6 +39,12 @@
  */
 function plugin_config_validate_hello($config_name)
 {
+    if ($config_name === 'suspended_domains') {
+        require_once __DIR__ . '/delivery.inc';
+        if (isset($_POST['suspended_domains'])) {
+            return HELLO_parseDomains($_POST['suspended_domains']) !== false;
+        }
+    }
     // Return true if config is valid, false otherwise.
     return true;
 }
