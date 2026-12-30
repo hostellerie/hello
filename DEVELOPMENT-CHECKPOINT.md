@@ -19,3 +19,7 @@ Next action: audit confirmation round trips (campaign POST changes and editor no
 ## Checkpoint — retry and manual queue
 
 Existing queued suspended messages remain pending; new campaigns/digests exclude suspended recipients before insertion. New targeted retries classify suspended addresses separately and do not queue them; existing retries remain protected by the queue guard. Manual queue ready count excludes suspended domains and shows a warning. FR/EN retry status added. No tests run yet. Next: add automated tests, audit config validation and campaign confirmation, version metadata, CI restricted to develop/domain-filtering (never push to hello-2.3.0), archive verification, docs and Todo. Current code through 8867e07.
+
+## Checkpoint — regression suite and 2.3.1 metadata
+
+Added .github/test-domain-filtering.php and digest cursor regression cases. Updated autoinstall.php, plugin.json, README.md and ROADMAP.md to 2.3.1. Tests are committed but not yet executed. Next: verify Geeklog configuration validation API and campaign confirmation normalization; add queue mock regression; configure build workflow for this branch only, run CI, inspect results, verify committed archive and SHA, log Todo. Do not merge or deploy. Source through 85654f8.
