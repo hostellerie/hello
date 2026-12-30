@@ -3,19 +3,20 @@ name: Build Hello installable archive
 on:
   push:
     branches:
-      - hello-2.3.0
+      - develop/domain-filtering
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: hello-2.3.0-dist
+  group: hello-domain-filtering-dist
   cancel-in-progress: true
 
 jobs:
   build-dist:
     name: Build and commit installable ZIP
+    if: github.ref == 'refs/heads/develop/domain-filtering'
     runs-on: ubuntu-latest
 
     steps:
@@ -36,6 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           php .github/test-digest-sections.php
+          php .github/test-domain-filtering.php
 
       - name: Read plugin versions
         shell: bash
@@ -78,7 +80,7 @@ jobs:
           cat > package/hello/BUILD_INFO.txt <<EOF
           Hello ${PLUGIN_VERSION} installable archive
           Geeklog minimum: ${GEEKLOG_MIN}
-          Source branch: hello-2.3.0
+          Source branch: develop/domain-filtering
           Source commit: ${SOURCE_SHA}
           EOF
 
@@ -151,6 +153,7 @@ jobs:
           PY
 
           sha256sum "dist/${ARCHIVE}" > "dist/${ARCHIVE}.sha256"
+          sha256sum -c "dist/${ARCHIVE}.sha256"
 
       - name: Validate archive metadata
         shell: bash
@@ -166,8 +169,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          git fetch origin hello-2.3.0
-          BRANCH_SHA="$(git rev-parse origin/hello-2.3.0)"
+          git fetch origin develop/domain-filtering
+          BRANCH_SHA="$(git rev-parse origin/develop/domain-filtering)"
 
           if [ "$BRANCH_SHA" != "$SOURCE_SHA" ]; then
             echo "A newer branch commit exists; this archive will not be committed."
@@ -193,4 +196,4 @@ jobs:
           fi
 
           git commit -m "Build ${ARCHIVE} for ${SOURCE_SHA} [skip ci]"
-          git push origin HEAD:hello-2.3.0
+          git push origin HEAD:develop/domain-filtering
