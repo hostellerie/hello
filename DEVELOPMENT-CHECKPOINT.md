@@ -35,3 +35,5 @@ Production administrator confirmed PHP 8.1.34 CLI, corrected lib-custom.php, the
 ## Production validation — 2026-12-30
 
 Administrator confirms corrected Hello 2.3.1 archive installed and emails are being sent successfully by cron. Build 52745421151 succeeded; archive SHA-256 7295ad9bc41a1b49b4302c832085c872e54ba217c00454b996c8127865647237. PHP 8.1 CLI bootstrap fix validated in production. Detailed domain suspension and reactivation tests not separately confirmed. Geeklog 2.2.3 Beta 2 source still accesses HTTP_USER_AGENT without guard; REQUEST_URI is guarded. Memorandum updated in fc08d4f. No merge or official release. [skip ci]
+
+Upstream tracking: [Geeklog issue #1352](https://github.com/Geeklog-Core/geeklog/issues/1352) opened on 2026-12-30 for missing HTTP_USER_AGENT during CLI bootstrap. Retain the Hello compatibility workaround pending a verified upstream fix.
