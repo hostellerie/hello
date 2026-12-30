@@ -23,3 +23,7 @@ Existing queued suspended messages remain pending; new campaigns/digests exclude
 ## Checkpoint — regression suite and 2.3.1 metadata
 
 Added .github/test-domain-filtering.php and digest cursor regression cases. Updated autoinstall.php, plugin.json, README.md and ROADMAP.md to 2.3.1. Tests are committed but not yet executed. Next: verify Geeklog configuration validation API and campaign confirmation normalization; add queue mock regression; configure build workflow for this branch only, run CI, inspect results, verify committed archive and SHA, log Todo. Do not merge or deploy. Source through 85654f8.
+
+## Checkpoint — native configuration navigation correction
+
+Initial build run 52733558837 succeeded, including PHP lint and regression tests; archive SHA-256 f783e796efef403e9de435932c072c482773b66fc530d3005b3ea31b228e6a6a. User reported incorrect configuration link in real testing. Following hostellerie/memorandum docs/ux/plugin-admin-navigation.md, replace GET configuration links with native POST forms submitting conf_group, using site_admin_url and Root access checks. Updated domain warning, menu configuration action and Core encoding warning; added regression checks. Source through 4acacfc5. Rebuild triggered by this checkpoint commit. Verify new CI results and checksum before installing corrected archive. Remaining: real Geeklog validation, queue tests, Todo update; no merge or official release.
