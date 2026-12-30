@@ -281,3 +281,11 @@ Open an original campaign and choose **Retry rejected recipients**. Import norma
 ### Editorial digests
 
 Manual digests use a common editorial selection, respecting individual access rights, explicit article-email opt-outs and digest unsubscriptions. The optional **Promote restricted articles** checkbox authorizes sharing only the selected Geeklog article titles and links with otherwise unauthorized subscribers; private excerpts and images are not included. Campaign details archive the administrator's editorial preview and offer recipient diagnostics by UID and article ID. Individual message archives are available for up to 90 days; current access checks are not historical proof of eligibility. SMTP acceptance is not proof of inbox delivery.
+
+## Hello 2.3.1 — domain filtering
+
+In Geeklog Administration > Configuration > Hello, enter suspended domains (for example `free.fr`) separated by spaces, commas or semicolons. Empty means no administrative suspension. Matching is case-insensitive and exact; subdomains and similar names are not implicitly blocked.
+
+Existing queued messages to suspended domains stay pending without transport attempts, delivery failures or quota consumption. New campaigns, digests and targeted retries omit suspended recipients; nothing is queued retroactively for them. Campaign and digest forms also allow excluding or including specific domains, with global suspension taking precedence. Review the recipient counts before confirming. Digest counts describe the domain-eligible audience; content permissions and preferences can reduce the actual generated messages.
+
+To reactivate a domain, remove it from the configuration. Previously queued messages become eligible for normal processing, subject to existing delivery guardrails. Review old queued campaigns first if their content may be outdated. No subscriptions are changed. Upgrade from 2.3.0 through the standard Geeklog plugin upgrade procedure; the new setting defaults to empty.
