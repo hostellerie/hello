@@ -2,7 +2,7 @@
 
 /* Reminder: always indent with 4 spaces (no tabs). */
 // +---------------------------------------------------------------------------+
-// | hello Plugin 2.2.1                                                        |
+// | hello Plugin 2.3.1                                                        |
 // +---------------------------------------------------------------------------+
 // | cron.php
 // |                                                                           |
@@ -50,6 +50,23 @@ if (isset($argv[1])) {
 } elseif (!isset($_SERVER['HTTP_HOST'])) {
     // Fallback if not provided, though it might fail in multisite
     $_SERVER['HTTP_HOST'] = 'localhost';
+}
+
+// Geeklog 2.2.2 assumes HTTP request variables during bootstrap.
+// CLI has no browser request; provide defaults without overriding supplied values.
+$cliDefaults = array(
+    'HTTP_USER_AGENT' => 'Geeklog CLI',
+    'REQUEST_URI' => '/',
+    'REQUEST_METHOD' => 'GET',
+    'SERVER_NAME' => $_SERVER['HTTP_HOST'],
+    'SERVER_PORT' => '443',
+    'REMOTE_ADDR' => '127.0.0.1',
+    'HTTPS' => 'on',
+);
+foreach ($cliDefaults as $key => $value) {
+    if (!isset($_SERVER[$key])) {
+        $_SERVER[$key] = $value;
+    }
 }
 
 // ----------------------------------------------------------------------------
