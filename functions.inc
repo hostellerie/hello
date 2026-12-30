@@ -348,6 +348,11 @@ function plugin_upgrade_hello()
                 break;
 
             case '2.3.0':
+                $c = config::get_instance();
+                $c->add('suspended_domains', '', 'text', 0, 0, NULL, 70, true, 'hello', 0);
+                $current_version = '2.3.1';
+                break;
+            case '2.3.1':
                 $done = true;
                 break;
                 
@@ -958,13 +963,20 @@ function HELLO_sendQueue($manual = false) {
     $max_email_pref = isset($_HE_CONF['max_email']) ? (int) $_HE_CONF['max_email'] : 10;
     $batch_size = min($max_email_pref, $allowed_to_send);
 
-    $excluded = array();
+    $suspended = HELLO_suspendedDomains();
+    if ($suspended === false) {
+        COM_errorLog('Hello: invalid suspended domain configuration; queue paused.');
+        return null;
+    }
+    $excluded = array_map(function ($domain) {
+        return "'" . DB_escapeString($domain) . "'";
+    }, $suspended);
     foreach ($domain_state as $domain => $state) {
         if (HELLO_domainBlocked($state, $policy)) {
             $excluded[] = "'" . DB_escapeString($domain) . "'";
         }
     }
-    $domain_filter = empty($excluded) ? '' : " AND LOWER(SUBSTRING_INDEX(q.destinataire, '@', -1)) NOT IN (" . implode(',', $excluded) . ")";
+    $domain_filter = empty($excluded) ? '' : " AND LOWER(TRIM(SUBSTRING_INDEX(q.destinataire, '@', -1))) NOT IN (" . implode(',', $excluded) . ")";
     $sql = "SELECT q.*, h.kind AS hello_kind FROM {$_TABLES['hello_queue']} q "
          . "INNER JOIN {$_TABLES['hello']} h ON q.hello_id = h.hello_id "
          . "WHERE q.creation <= " . $heure_script . " AND h.status = 0 "
@@ -981,6 +993,9 @@ function HELLO_sendQueue($manual = false) {
         }
 
         $destinataire = $A['destinataire'];
+        if (HELLO_domainSuspended($destinataire)) {
+            continue;
+        }
         $domain = HELLO_deliveryDomain($destinataire);
         if (!isset($domain_state[$domain])) {
             $domain_state[$domain] = array('attempts' => 0, 'rejects' => 0, 'until' => 0);
@@ -1047,6 +1062,9 @@ function HELLO_sendQueue($manual = false) {
 
         $result = HELLO_mail($destinataire, $sujet, $message, $from, $html, $priority, $optional);
 
+        if ($result === null) {
+            continue; // Administrative suspension, not a transport failure.
+        }
         $domain_state[$domain]['attempts']++;
         $h++;
         // A true return only means acceptance by the local mail transport.
@@ -2877,6 +2895,9 @@ function HELLO_mail($to, $subject, $message, $from = '', $html = false, $priorit
         $from = $_CONF['site_mail'];
     }
 
+    if (HELLO_domainSuspended($to)) {
+        return null; // No transport attempt.
+    }
     if (!COM_isEmail($to)) {
         return false;
     }
