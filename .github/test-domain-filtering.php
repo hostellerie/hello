@@ -30,3 +30,15 @@ check($signature !== HELLO_domainConfirmation($vars,array('2:a@example.org','3:b
 $_HE_CONF['suspended_domains'] = '@free.fr';
 check(HELLO_domainSuspended('a@example.org'), 'Fail closed');
 echo "Domain filtering regression tests passed.\n";
+
+function SEC_inGroup($name) { return $name === 'Root' && !empty($GLOBALS['test_root']); }
+$_CONF = array('site_admin_url'=>'https://example.org/custom-admin');
+$GLOBALS['test_root'] = true;
+$form = HELLO_configurationForm('hello', 'Configuration');
+check(strpos($form, 'method="post"') !== false, 'Configuration uses POST');
+check(strpos($form, 'action="https://example.org/custom-admin/configuration.php"') !== false, 'Custom admin path');
+check(strpos($form, 'name="conf_group" value="hello"') !== false, 'Hello configuration group');
+check(strpos($form, 'href=') === false, 'No GET configuration link');
+$GLOBALS['test_root'] = false;
+check(HELLO_configurationForm('hello', 'Configuration') === '', 'Configuration navigation restricted to Root');
+echo "Configuration navigation tests passed.\n";
