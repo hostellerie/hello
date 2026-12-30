@@ -2182,6 +2182,12 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
 
     $live = !$test_mode && !$preview_mode;
     $preparing = $live && is_array($job);
+    $domain_selection = $live ? HELLO_domainSelection($options) : array('domain_mode'=>'all','domain_list'=>'');
+    if ($domain_selection === false) {
+        if ($preparing) { throw new RuntimeException('Invalid digest domain filter'); }
+        return COM_showMessageText($LANG_HELLO01['domain_invalid'], 'warning');
+    }
+    $domain_list = HELLO_parseDomains($domain_selection['domain_list']);
     // Old queued jobs keep their original preference semantics.
     $editorial_mode = !empty($options['editorial']);
     $default_subject = '[' . $_CONF['site_name'] . '] ' . $LANG08[30] . strftime($_CONF['shortdate'], time());
@@ -2386,6 +2392,9 @@ function HELLO_emailUserTopics($online=true, $test_mode=false, $options=array(),
 	for( $x = 1; $x <= $nrows; $x++ )
     {
         $U = DB_fetchArray($users);
+        if ($live && !HELLO_domainAllowed($U['email'], $domain_selection['domain_mode'], $domain_list)) {
+            continue;
+        }
         if ($preparing) {
             $recipient = (int) $U['uuid'];
             // A retry after an interrupted request must not duplicate an already built message.
