@@ -1023,3 +1023,10 @@ Hello 2.3.0 should be considered ready when:
 ## Design rule
 
 > **Hello owns communication. It consumes shared Geeklog content and optional Hub context, then manages campaign drafting, queueing, delivery, unsubscribe handling and engagement statistics, and provides controlled transactional delivery for trusted plugins. It must not become the relationship graph, marketing profile store, external API gateway or AI layer.**
+
+## 2.3.1 — Administrative domain filtering
+
+- Global suspension and per-campaign/digest inclusion or exclusion; exact matching.
+- Preserve existing suspended queue entries and skip new excluded recipients.
+- Bilingual controls, recipient counts and confirmation; retry and manual queue integration.
+- Regression checks and development archive validation required before release.
