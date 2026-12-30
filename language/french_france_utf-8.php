@@ -377,6 +377,7 @@ $LANG_HELLO01 = array(
     'retry_help' => 'Collez un échec par ligne sous la forme email | diagnostic SMTP ou une ligne Postfix &lt;email&gt; : diagnostic. Seuls les destinataires dont l’acceptation a été enregistrée pour cette campagne peuvent être associés. Les messages individuels sont conservés 90 jours à partir de cette version. Aucun envoi lors de l’import.',
     'retry_unavailable' => 'La relance n’est pas disponible pour cette campagne.',
     'retry_count' => '%d destinataires éligibles sur %d signalements associés',
+    'retry_suspended' => 'Domaine suspendu administrativement — non mis en file',
     'retry_eligible' => 'Éligible',
     'retry_duplicate' => 'Déjà intégré à une campagne de relance',
     'retry_unsafe' => 'Adresse invalide ou rejet non classé — non éligible',
