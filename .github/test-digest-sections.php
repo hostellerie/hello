@@ -203,6 +203,20 @@ try {
         || strpos($GLOBALS['queue_sql'][1], 'INSERT INTO test_hello_queue') !== 0) {
         throw new RuntimeException('Digest preparation must build a bounded recipient batch.');
     }
+    $_HE_CONF['suspended_domains'] = 'example.org';
+    $before = count($GLOBALS['queue_sql']);
+    $progress = HELLO_emailUserTopics(false, false, $options, false,
+        array('id' => 42, 'cursor' => 0, 'creation' => '202612030900'));
+    if ($progress !== array('cursor' => 2, 'done' => true) || count($GLOBALS['queue_sql']) !== $before) {
+        throw new RuntimeException('Suspended digest recipient must advance cursor without queuing.');
+    }
+    $_HE_CONF['suspended_domains'] = '';
+    $excluded = $options + array('domain_mode'=>'exclude','domain_list'=>'example.org');
+    $progress = HELLO_emailUserTopics(false, false, $excluded, false,
+        array('id' => 42, 'cursor' => 0, 'creation' => '202612030900'));
+    if ($progress !== array('cursor' => 2, 'done' => true) || count($GLOBALS['queue_sql']) !== $before) {
+        throw new RuntimeException('Excluded digest recipient must advance cursor without queuing.');
+    }
     $GLOBALS['queue_test'] = false;
     if (HELLO_digestTopicReason(array('news'), HELLO_digestStoryTopics(2,'other',true)) !== 'eligible'
         || HELLO_digestTopicReason(array('news'), HELLO_digestStoryTopics(2,'other',false)) !== 'topic_preference'
