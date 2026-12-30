@@ -33,6 +33,17 @@
 
 // Language for plugin users
 $LANG_HELLO01 = array(
+    'domain_invalid' => 'Filtre ou configuration des domaines invalide. Aucun message envoyé.',
+    'domain_suspended' => 'Domaines suspendus : %s. Aucun email ne sera envoyé à ces domaines.',
+    'domain_config' => 'Configuration de Hello',
+    'domain_filter' => 'Filtrage des domaines destinataires',
+    'domain_all' => 'Tous les domaines autorisés',
+    'domain_exclude' => 'Exclure les domaines indiqués',
+    'domain_include' => 'Uniquement les domaines indiqués',
+    'domain_list' => 'Domaines',
+    'domain_empty' => 'Aucun destinataire admissible après filtrage.',
+    'domain_counts' => 'Admissibles : %d ; exclus globalement : %d ; exclus en complément : %d ; final : %d.',
+    'domain_confirm' => 'Confirmer les destinataires et programmer les envois',
     'encoding_warning_title' => 'Configuration de l\'encodage des emails',
     'encoding_warning_locale' => 'La locale actuelle du serveur peut altérer les accents ou les emojis dans les sujets des emails, ou la locale UTF-8 demandée n\'est pas active. Choisissez une locale UTF-8 installée sur le serveur, par exemple fr_FR.UTF-8.',
     'encoding_warning_site' => 'Le site n\'utilise pas UTF-8. Vérifiez la langue du site, son jeu de caractères et l\'encodage de la base de données avant toute migration vers UTF-8.',
@@ -420,6 +431,7 @@ $LANG_configsections['hello'] = array(
 );
 
 $LANG_confignames['hello'] = array(
+    'suspended_domains' => 'Domaines email suspendus',
     'max_email' => 'Emails par lot',
     'hourly_limit' => 'Limite horaire',
     'track_clicks' => 'Suivi des clics',
