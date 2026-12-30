@@ -212,3 +212,38 @@ function HELLO_domainFields($vars)
     return $html . '</select> <label>' . $LANG_HELLO01['domain_list'] . ' <input type="text" name="domain_list" value="'
         . htmlspecialchars($raw, ENT_QUOTES, 'UTF-8') . '" placeholder="free.fr, orange.fr" /></label></fieldset>';
 }
+
+/** Classify an otherwise eligible audience, with global suspension taking precedence. */
+function HELLO_domainCounts($emails, $selection)
+{
+    $counts = array('total'=>0, 'global'=>0, 'local'=>0, 'final'=>0);
+    $domains = HELLO_parseDomains($selection['domain_list']);
+    foreach ($emails as $email) {
+        ++$counts['total'];
+        if (HELLO_domainSuspended($email)) {
+            ++$counts['global'];
+        } elseif (!HELLO_domainAllowed($email, $selection['domain_mode'], $domains)) {
+            ++$counts['local'];
+        } else {
+            ++$counts['final'];
+        }
+    }
+    return $counts;
+}
+
+function HELLO_domainCountsHtml($counts)
+{
+    global $LANG_HELLO01;
+    return '<p role="status"><strong>' . sprintf($LANG_HELLO01['domain_counts'],
+        $counts['total'], $counts['global'], $counts['local'], $counts['final']) . '</strong></p>';
+}
+
+/** Bind confirmation to current recipient set and submitted composition. */
+function HELLO_domainConfirmation($vars, $recipients)
+{
+    unset($vars['domain_confirm'], $vars['send_email'], $vars['sendit']);
+    if (defined('CSRF_TOKEN')) { unset($vars[CSRF_TOKEN]); }
+    ksort($vars);
+    sort($recipients, SORT_STRING);
+    return hash('sha256', serialize(array($vars, $recipients, HELLO_suspendedDomains())));
+}
