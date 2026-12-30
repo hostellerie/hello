@@ -61,7 +61,7 @@ function display_mailform ($vars=array())
 {
     global $_CONF, $_TABLES, $_USER, $LANG31, $LANG_HELLO01;
 
-    $retval = '';
+    $retval = HELLO_domainWarning();
     if (isset($_USER['uid']) && (int) $_USER['uid'] > 1) {
         $retval .= HELLO_testTrackingStatusHtml((int) $_USER['uid'], 'campaign');
     }
@@ -125,7 +125,7 @@ function display_mailform ($vars=array())
     $mail_templates->set_var ('lang_HTML', $LANG31[10]);
     $mail_templates->set_var ('lang_urgent', $LANG31[11]);
     $mail_templates->set_var ('lang_ignoreusersettings', $LANG31[14]);
-    $mail_templates->set_var ('lang_send', $LANG31[12]);
+    $mail_templates->set_var ('lang_send', !empty($vars['domain_confirm']) ? $LANG_HELLO01['domain_confirm'] : $LANG31[12]);
     $mail_templates->set_var ('end_block', '');
     $mail_templates->set_var ('xhtml', XHTML);
     $mail_templates->set_var('gltoken_name', CSRF_TOKEN);
@@ -133,6 +133,8 @@ function display_mailform ($vars=array())
     $mail_templates->set_var('gltoken', SEC_createToken(), false, true);
     $mail_templates->set_var('test_address_label', $LANG_HELLO01['delivery_test_address']);
     $mail_templates->set_var('test_address', htmlspecialchars(isset($vars['test_address']) && is_string($vars['test_address']) ? $vars['test_address'] : $_USER['email'], ENT_QUOTES, 'UTF-8'));
+    $mail_templates->set_var('domain_fields', HELLO_domainFields($vars));
+    $mail_templates->set_var('domain_confirmation', isset($vars['domain_confirm']) ? htmlspecialchars($vars['domain_confirm'], ENT_QUOTES, 'UTF-8') : '');
     $mail_templates->set_var('test_button', $LANG_HELLO01['btn_test']);
     $mail_templates->set_var('subject', isset($vars['subject']) ? htmlspecialchars($vars['subject'], ENT_QUOTES, 'UTF-8') : '');
     $mail_templates->set_var('message_html', isset($vars['content']) ? htmlspecialchars($vars['content'], ENT_QUOTES, 'UTF-8') : '');
@@ -222,6 +224,9 @@ function send_messages($vars)
             if (!COM_isEmail($destinataire)) {
                 return COM_showMessageText($LANG_HELLO01['delivery_invalid_address'], 'warning') . display_mailform($vars);
             }
+            if (HELLO_domainSuspended($destinataire)) {
+                return display_mailform($vars);
+            }
             $username = $_USER['username'];
             $fullname = empty($_USER['fullname']) ? $_USER['username'] : $_USER['fullname'];
             
@@ -276,9 +281,13 @@ function send_messages($vars)
             return $retval;
         }
         // ----------------------------------------------------
-	    $groupList = implode (',', USER_getChildGroups($vars['to_group']));
+        $selection = HELLO_domainSelection($vars);
+        if ($selection === false) {
+            return COM_showMessageText($LANG_HELLO01['domain_invalid'], 'warning') . display_mailform($vars);
+        }
+	    $groupList = implode (',', USER_getChildGroups((int) $vars['to_group']));
 		//Group name
-		$group_name = DB_query("SELECT grp_name FROM {$_TABLES['groups']} WHERE grp_id =" . $vars['to_group'] . " ");
+		$group_name = DB_query("SELECT grp_name FROM {$_TABLES['groups']} WHERE grp_id =" . (int) $vars['to_group'] . " ");
 		$group_name = DB_fetchArray ($group_name);
 		$email_group = $group_name[0];
 		
@@ -294,8 +303,29 @@ function send_messages($vars)
             $sql .= " AND ug_uid = {$_TABLES['users']}.uid AND ug_main_grp_id IN ({$groupList})";
         }
 		$result = DB_query ($sql);
-		$nrows = DB_numRows ($result);
-		$quantity = $nrows;
+        $recipients = array();
+        $emails = array();
+        $fingerprintRecipients = array();
+        $domains = HELLO_parseDomains($selection['domain_list']);
+        while ($row = DB_fetchArray($result)) {
+            $emails[] = $row['email'];
+            $fingerprintRecipients[] = $row['uid'] . ':' . $row['email'];
+            if (HELLO_domainAllowed($row['email'], $selection['domain_mode'], $domains)) {
+                $recipients[] = $row;
+            }
+        }
+        $counts = HELLO_domainCounts($emails, $selection);
+        $quantity = count($recipients);
+        if ($quantity === 0) {
+            return HELLO_domainCountsHtml($counts)
+                . COM_showMessageText($LANG_HELLO01['domain_empty'], 'warning') . display_mailform($vars);
+        }
+        $confirmation = HELLO_domainConfirmation($vars, $fingerprintRecipients);
+        if (!isset($vars['domain_confirm']) || !is_string($vars['domain_confirm'])
+            || !hash_equals($confirmation, $vars['domain_confirm'])) {
+            $vars['domain_confirm'] = $confirmation;
+            return HELLO_domainCountsHtml($counts) . display_mailform($vars);
+        }
 	} else {
         $retval .= COM_startBlock ($LANG31[1], '', COM_getBlockTemplate ('_msg_block', 'header'));
         $retval .= $LANG_HELLO01['error_no_group_selected'];
@@ -326,7 +356,7 @@ function send_messages($vars)
 	if (!empty ($vars['to_group'])) {
         $insert_values = array();
 		for ($i = 0; $i < $quantity; $i++) {
-			$A = DB_fetchArray ($result);
+			$A = $recipients[$i];
 			$destinataire = DB_escapeString($A['email']);
 			$expediteur = DB_escapeString($from);
 			$explication = '<br><br><table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top: 1px solid #eaeaea; margin-top: 30px; padding-top: 15px; font-family: sans-serif; font-size: 11px; color: #777;"><tr><td align="center">';
