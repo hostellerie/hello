@@ -27,3 +27,7 @@ Added .github/test-domain-filtering.php and digest cursor regression cases. Upda
 ## Checkpoint — native configuration navigation correction
 
 Initial build run 52733558837 succeeded, including PHP lint and regression tests; archive SHA-256 f783e796efef403e9de435932c072c482773b66fc530d3005b3ea31b228e6a6a. User reported incorrect configuration link in real testing. Following hostellerie/memorandum docs/ux/plugin-admin-navigation.md, replace GET configuration links with native POST forms submitting conf_group, using site_admin_url and Root access checks. Updated domain warning, menu configuration action and Core encoding warning; added regression checks. Source through 4acacfc5. Rebuild triggered by this checkpoint commit. Verify new CI results and checksum before installing corrected archive. Remaining: real Geeklog validation, queue tests, Todo update; no merge or official release.
+
+## Checkpoint — PHP 8.1 CLI bootstrap
+
+Production administrator confirmed PHP 8.1.34 CLI, corrected lib-custom.php, then reproduced missing HTTP_USER_AGENT and REQUEST_URI in Geeklog 2.2.2. Supplying seven HTTP environment defaults allowed Hello cron to finish with exit status 0; actual delivery counts not yet verified. Commit d0e81b4 initializes these defaults before lib-common.php without overriding existing values. This checkpoint triggers rebuild. Verify CI, archive and checksum, then test both sites with original cron commands. No merge or release.
