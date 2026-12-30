@@ -172,3 +172,43 @@ function HELLO_domainAllowed($email, $mode = 'all', $domains = array())
         default: return false;
     }
 }
+
+/** Normalize submitted selection; false means invalid and must not send. */
+function HELLO_domainSelection($vars)
+{
+    $mode = isset($vars['domain_mode']) ? $vars['domain_mode'] : 'all';
+    $raw = isset($vars['domain_list']) ? $vars['domain_list'] : '';
+    $domains = HELLO_parseDomains($raw);
+    if (!in_array($mode, array('all','exclude','include'), true) || $domains === false
+        || ($mode !== 'all' && !$domains) || HELLO_suspendedDomains() === false) {
+        return false;
+    }
+    return array('domain_mode' => $mode, 'domain_list' => implode(', ', $domains));
+}
+
+function HELLO_domainWarning()
+{
+    global $_CONF, $LANG_HELLO01;
+    $domains = HELLO_suspendedDomains();
+    if ($domains === array()) {
+        return '';
+    }
+    $link = htmlspecialchars($_CONF['site_admin_url'] . '/configuration.php', ENT_QUOTES, 'UTF-8');
+    $message = $domains === false ? $LANG_HELLO01['domain_invalid']
+        : sprintf($LANG_HELLO01['domain_suspended'], htmlspecialchars(implode(', ', $domains), ENT_QUOTES, 'UTF-8'));
+    return '<p role="alert" class="hello-domain-warning"><strong>' . $message
+        . '</strong> <a href="' . $link . '">' . $LANG_HELLO01['domain_config'] . '</a></p>';
+}
+
+function HELLO_domainFields($vars)
+{
+    global $LANG_HELLO01;
+    $mode = isset($vars['domain_mode']) && is_string($vars['domain_mode']) ? $vars['domain_mode'] : 'all';
+    $raw = isset($vars['domain_list']) && is_string($vars['domain_list']) ? $vars['domain_list'] : '';
+    $html = '<fieldset><legend>' . $LANG_HELLO01['domain_filter'] . '</legend><select name="domain_mode" aria-label="' . $LANG_HELLO01['domain_filter'] . '">';
+    foreach (array('all','exclude','include') as $key) {
+        $html .= '<option value="' . $key . '"' . ($key === $mode ? ' selected="selected"' : '') . '>' . $LANG_HELLO01['domain_' . $key] . '</option>';
+    }
+    return $html . '</select> <label>' . $LANG_HELLO01['domain_list'] . ' <input type="text" name="domain_list" value="'
+        . htmlspecialchars($raw, ENT_QUOTES, 'UTF-8') . '" placeholder="free.fr, orange.fr" /></label></fieldset>';
+}
