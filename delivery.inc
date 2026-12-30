@@ -186,6 +186,19 @@ function HELLO_domainSelection($vars)
     return array('domain_mode' => $mode, 'domain_list' => implode(', ', $domains));
 }
 
+/** Native Geeklog configuration navigation (POST, not a GET link). */
+function HELLO_configurationForm($group, $label)
+{
+    global $_CONF;
+    if (!SEC_inGroup('Root')) {
+        return '';
+    }
+    $url = htmlspecialchars($_CONF['site_admin_url'] . '/configuration.php', ENT_QUOTES, 'UTF-8');
+    return '<form class="plugin-admin-nav__form" method="post" action="' . $url . '">'
+        . '<input type="hidden" name="conf_group" value="' . htmlspecialchars($group, ENT_QUOTES, 'UTF-8') . '" />'
+        . '<button class="plugin-admin-nav__item" type="submit">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</button></form>';
+}
+
 function HELLO_domainWarning()
 {
     global $_CONF, $LANG_HELLO01;
@@ -193,11 +206,10 @@ function HELLO_domainWarning()
     if ($domains === array()) {
         return '';
     }
-    $link = htmlspecialchars($_CONF['site_admin_url'] . '/configuration.php', ENT_QUOTES, 'UTF-8');
     $message = $domains === false ? $LANG_HELLO01['domain_invalid']
         : sprintf($LANG_HELLO01['domain_suspended'], htmlspecialchars(implode(', ', $domains), ENT_QUOTES, 'UTF-8'));
-    return '<p role="alert" class="hello-domain-warning"><strong>' . $message
-        . '</strong> <a href="' . $link . '">' . $LANG_HELLO01['domain_config'] . '</a></p>';
+    return '<div class="hello-domain-warning"><p role="alert"><strong>' . $message
+        . '</strong></p>' . HELLO_configurationForm('hello', $LANG_HELLO01['domain_config']) . '</div>';
 }
 
 function HELLO_domainFields($vars)
