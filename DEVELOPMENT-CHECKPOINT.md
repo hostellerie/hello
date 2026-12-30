@@ -15,3 +15,7 @@ Important: existing queued suspended recipients must remain pending, without att
 Campaign and digest controls, audience counts, explicit confirmation fingerprints, test-address suspension checks, and asynchronous digest filtering committed. The digest options already persist via JSON; filtered rows advance the existing UID cursor. Campaign filters are applied before queue insertion. No PHP lint or integration tests have been executed yet.
 
 Next action: audit confirmation round trips (campaign POST changes and editor normalization), digest eligibility counts versus actual generated content and changing audience, and existing queue preservation. Verify configuration validation and direct-send call sites, retry behavior and manual admin warning. Add unit tests and CI, update version metadata and docs, build and verify ZIP/SHA-256. Do not deploy until these checks pass. No merge or release.
+
+## Checkpoint — retry and manual queue
+
+Existing queued suspended messages remain pending; new campaigns/digests exclude suspended recipients before insertion. New targeted retries classify suspended addresses separately and do not queue them; existing retries remain protected by the queue guard. Manual queue ready count excludes suspended domains and shows a warning. FR/EN retry status added. No tests run yet. Next: add automated tests, audit config validation and campaign confirmation, version metadata, CI restricted to develop/domain-filtering (never push to hello-2.3.0), archive verification, docs and Todo. Current code through 8867e07.
