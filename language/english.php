@@ -377,6 +377,7 @@ $LANG_HELLO01 = array(
     'retry_help' => 'Paste one failure per line as email | SMTP diagnostic, or a Postfix line &lt;email&gt;: diagnostic. Only recipients with a recorded acceptance in this campaign can be matched. Original recipient-specific bodies are kept for 90 days from submission, starting with this version. No message is sent on import.',
     'retry_unavailable' => 'Recovery is unavailable for this campaign.',
     'retry_count' => '%d eligible recipients out of %d matched reports',
+    'retry_suspended' => 'Domain administratively suspended — not queued',
     'retry_eligible' => 'Eligible',
     'retry_duplicate' => 'Already placed in a recovery campaign',
     'retry_unsafe' => 'Invalid or unclassified rejection — not eligible',
