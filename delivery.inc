@@ -129,3 +129,46 @@ function HELLO_testUnsubscribeHeaders($uid, $email, $scope)
         . '&u=' . (int) $uid . '&hid=0&scope=' . ($scope === 'digest' ? 'digest' : 'campaign') . '&test=1';
     return array('List-Unsubscribe' => '<' . $url . '>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click');
 }
+
+/** Parse an administrative domain list. Reject invalid tokens rather than
+ * silently widening a campaign's intended audience. */
+function HELLO_parseDomains($value)
+{
+    if (!is_string($value)) {
+        return false;
+    }
+    $domains = array();
+    foreach (preg_split('/[\s,;]+/', strtolower(trim($value)), -1, PREG_SPLIT_NO_EMPTY) as $domain) {
+        if (strlen($domain) > 253 || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $domain)) {
+            return false;
+        }
+        $domains[$domain] = $domain;
+    }
+    return array_values($domains);
+}
+
+function HELLO_suspendedDomains()
+{
+    global $_HE_CONF;
+    return HELLO_parseDomains(isset($_HE_CONF['suspended_domains']) ? $_HE_CONF['suspended_domains'] : '');
+}
+
+function HELLO_domainSuspended($email)
+{
+    $domains = HELLO_suspendedDomains();
+    return $domains === false || in_array(HELLO_deliveryDomain($email), $domains, true);
+}
+
+function HELLO_domainAllowed($email, $mode = 'all', $domains = array())
+{
+    if (HELLO_domainSuspended($email) || !is_array($domains)) {
+        return false;
+    }
+    $matched = in_array(HELLO_deliveryDomain($email), $domains, true);
+    switch ($mode) {
+        case 'all': return true;
+        case 'exclude': return !$matched;
+        case 'include': return $matched;
+        default: return false;
+    }
+}
